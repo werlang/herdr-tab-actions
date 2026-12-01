@@ -14,6 +14,13 @@ function find(node, id) {
   return null;
 }
 
+/** Keep native backing tabs out of the main strip while the right group shows them. */
+function belongsToRightGroup(tab, root, members) {
+  const group = find(root, "right-tab-group");
+  return Boolean(group && !group.hidden && !tab.active &&
+    (members[tab.id] || tab.name.startsWith("Right group · pending ")));
+}
+
 // One Copy reference row per live terminal, then Rename / New tab / Close,
 // plus the rules between them (the popup is fixed-size, not content-sized).
 function refCount(tabId) {
@@ -407,14 +414,19 @@ export default class Tabs extends View {
    */
   openNewMenu() {
     if (!this.hasNewMenu) return;
+    const root = layout();
+    const editor = find(root, "file-editor-group");
+    const group = find(root, "right-tab-group") ?? editor;
+    const splitGroup = group?.hidden === true && editor?.content?.mod === "file-editor" && editor.content.props?.group === true;
     const openOverlayId = shared("new-menu.open");
     if (openOverlayId) closeOverlay(openOverlayId);
     const id = openOverlay({
       mod: "new-menu-plus",
       kind: "popup",
       width: 250,
-      height: 512,
+      height: splitGroup ? 543 : 512,
       at: this.plusPos ?? "pointer",
+      props: { splitGroup, splitGroupId: group?.id },
     });
     setShared("new-menu.open", id);
   }
@@ -582,7 +594,9 @@ export default class Tabs extends View {
 
   visibleTabs(space, allPanes = panes()) {
     const pending = this.pendingCloseSet();
-    const tabs = (space?.tabs ?? []).filter((tab) => !pending.has(tab.id));
+    const root = layout();
+    const members = shared("tabs.rightGroup") ?? {};
+    const tabs = (space?.tabs ?? []).filter((tab) => !pending.has(tab.id) && !belongsToRightGroup(tab, root, members));
     const pinned = this.pinnedSet();
     const isHolder = (tab) => this.isPlaceholder(tab.id, allPanes);
     const shown = tabs.filter((tab) => tabs.length <= 1 || tab.active || !isHolder(tab));
@@ -704,6 +718,15 @@ export default class Tabs extends View {
   // The pinned-space placeholder is never closed.
   closeActive() {
     const space = spaces().find((s) => s.active);
+    const focus = focused();
+    const group = find(layout(), "right-tab-group");
+    if (group && !group.hidden && focus?.pane === null && focus.terminal) {
+      const member = Object.entries(shared("tabs.rightGroup") ?? {}).find(([, tab]) => tab.terminal === focus.terminal);
+      if (member && space?.tabs?.some((tab) => tab.id === member[0])) {
+        run("tab.close", { id: member[0] });
+        return;
+      }
+    }
     const tab = (space?.tabs ?? []).find((t) => t.active);
     if (!tab) return;
     const allPanes = panes();

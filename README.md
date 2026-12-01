@@ -67,6 +67,54 @@ Right-click a tab to pin it:
 - **New tab button at the end of the strip:** the `+` follows the last tab and docks to the edge when tabs overflow. It opens `new-menu-plus` when installed and opens a terminal tab otherwise.
 - **Docker panel button:** when the layout's `panel-body` stack has a `docker` block (the `docker-manager` mod), **Docker** appears left of **Files** and toggles that panel with the same per-space memory as Files/Changes. Layouts without the block keep the two-button bar.
 
+### File tab group
+
+With split-group support in `new-menu-plus` and `file-editor`, click **+ → Add Split Group to the Right**. Either `+` opens the creation menu. In the right group, **Terminal** and the agent entries start an interactive terminal there, and **Open File…** opens a file picker. Files opened through the explorer also appear in the right strip while the group is visible.
+
+Right-group sessions run in native Herdr tabs and display their terminals through layout blocks. They support terminal input, output, and scrolling. Pane splits and the Original / Chat toggle belong to the main tab view.
+
+In your personal layout, put the existing `tabs` and active-tab blocks into an agent column, then put that column and the file group in the same resizable row. The two tab strips start at the same height, and the column divider controls both the strips and the views below. Keep the explorer as a sibling if the layout has one.
+
+```json
+{
+  "id": "work-body",
+  "type": "row",
+  "children": [
+    {
+      "id": "agent-group",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "content": { "mod": "tabs-ref", "props": { "splitGroupColumn": true } },
+          "size": { "px": 42 },
+          "window_drag": true
+        },
+        { "id": "main", "type": "block", "content": { "tab": "active" } }
+      ]
+    },
+    {
+      "id": "right-tab-group",
+      "type": "column",
+      "size": { "weight": 1 },
+      "min": 340,
+      "hidden": true,
+      "resizable": false,
+      "children": [
+        {
+          "id": "file-editor-group",
+          "type": "block",
+          "content": { "mod": "file-editor", "props": { "group": true } }
+        },
+        { "id": "right-group-terminals", "type": "stack", "hidden": true, "children": [] }
+      ]
+    }
+  ]
+}
+```
+
 To move the Docker, Files, and Changes controls above the right panels, place this block inside the `panel` column before `panel-body`. The tab bar displays the controls while the sidebar is closed.
 
 ```json
