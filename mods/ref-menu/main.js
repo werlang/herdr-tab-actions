@@ -130,7 +130,7 @@ function splitItem(direction, target, space, withChooser) {
   const pane = panes().find((p) => p.pane === target.pane);
   if (!withChooser || !pane) return [label, "pane.split", { direction, pane: target.pane }];
   const folder = pane.cwd || (space && place(space));
-  const props = { direction };
+  const props = { direction, parent: target.pane };
   if (space?.id) props.space = space.id;
   if (folder) props.folder = folder;
   return [label, "pane.split", { direction, pane: target.pane, mod: "new-pane", props }];

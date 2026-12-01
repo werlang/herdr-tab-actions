@@ -77,11 +77,16 @@ export default class NewPane extends View {
       }
     });
 
+    // Record this chooser's parent & direction in shared state so other mods
+    // (like file-editor) can close the chooser and split its parent 50-50.
+    this.recordMeta();
+
     // A split was just created and normally has the keyboard; take it for a
     // short window so T / 1-9 work without a click. Hidden copies fail the
     // active-tab check, and two choosers in one tab are left alone because
     // they cannot be told apart (see ownPane).
     cx.timer.every(60, () => {
+      this.recordMeta();
       if (Date.now() > this.focusUntil) return;
       const { tab } = activeTab();
       if (!tab) return;
@@ -90,6 +95,23 @@ export default class NewPane extends View {
       if (this.handle?.is_focused()) { this.focusUntil = 0; return; }
       this.handle?.focus();
     });
+  }
+
+  /** Publish this chooser's parent pane and split direction for sibling mods. */
+  recordMeta() {
+    const pane = this.own();
+    if (!pane || this._metaPane === pane) return;
+    const p = props();
+    if (!p?.parent && !p?.direction) return;
+    this._metaPane = pane;
+    const live = new Set(panes().map((item) => item.pane));
+    const prev = shared("new-pane.meta") ?? {};
+    const next = {};
+    for (const [id, value] of Object.entries(prev)) {
+      if (live.has(id)) next[id] = value;
+    }
+    next[pane] = { parent: p.parent ?? null, direction: p.direction === "down" ? "down" : "right" };
+    setShared("new-pane.meta", next);
   }
 
   /** This copy's pane: focused when the user clicked it, else the only chooser. */
@@ -105,9 +127,18 @@ export default class NewPane extends View {
     if (!pane) return;
     const space = spaces().find((s) => s.id === props()?.space) ?? spaces().find((s) => s.active) ?? null;
     const direction = props()?.direction === "down" ? "down" : "right";
-    run("pane.focus", { pane });
-    run("terminal.open", openArgs(direction, folderOf(props(), space), choice));
-    run("pane.close", { pane });
+    const parent = props()?.parent;
+    const { tab } = activeTab();
+    const hasParent = Boolean(parent && tab && panes().some((p) => p.tab === tab.id && p.pane === parent));
+    if (hasParent) {
+      run("pane.close", { pane });
+      run("pane.focus", { pane: parent });
+      run("terminal.open", openArgs(direction, folderOf(props(), space), choice));
+    } else {
+      run("pane.focus", { pane });
+      run("terminal.open", openArgs(direction, folderOf(props(), space), choice));
+      run("pane.close", { pane });
+    }
   }
 
   /** One chooser row. */

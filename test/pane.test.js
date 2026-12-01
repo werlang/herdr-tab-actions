@@ -44,7 +44,7 @@ describe("splitRequest", () => {
       direction: "right",
       pane: "p1",
       mod: "new-pane",
-      props: { direction: "right", space: "s1", folder: "/repo" },
+      props: { direction: "right", parent: "p1", space: "s1", folder: "/repo" },
     });
   });
 
@@ -53,7 +53,7 @@ describe("splitRequest", () => {
       direction: "right",
       pane: "p1",
       mod: "new-pane",
-      props: { direction: "right" },
+      props: { direction: "right", parent: "p1" },
     });
   });
 });

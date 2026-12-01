@@ -53,7 +53,7 @@ export function resolveHeaderPane({ pane, terminal, panes = [] } = {}) {
 export function splitRequest(direction, pane, spaceId, folder, withChooser) {
   const dir = splitDirection(direction);
   if (!withChooser) return { direction: dir, pane };
-  const props = { direction: dir };
+  const props = { direction: dir, parent: pane };
   if (spaceId) props.space = spaceId;
   if (folder) props.folder = folder;
   return { direction: dir, pane, mod: "new-pane", props };
