@@ -67,6 +67,17 @@ Right-click a tab to pin it:
 - **New tab button at the end of the strip:** the `+` follows the last tab and docks to the edge when tabs overflow. It opens `new-menu-plus` when installed and opens a terminal tab otherwise.
 - **Docker panel button:** when the layout's `panel-body` stack has a `docker` block (the `docker-manager` mod), **Docker** appears left of **Files** and toggles that panel with the same per-space memory as Files/Changes. Layouts without the block keep the two-button bar.
 
+To move the Docker, Files, and Changes controls above the right panels, place this block inside the `panel` column before `panel-body`. The tab bar displays the controls while the sidebar is closed.
+
+```json
+{
+  "id": "panel-toolbar",
+  "type": "block",
+  "content": { "mod": "tabs-ref", "props": { "panelToolbar": true } },
+  "size": { "px": 42 }
+}
+```
+
 ## Each mod works alone
 
 `tabs-ref` and `ref-menu` are designed together, `pane-plus` and `new-pane` are

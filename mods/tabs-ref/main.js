@@ -88,9 +88,8 @@ export default class Tabs extends View {
     /** @type {Record<string, boolean>} which OPTIONAL_MODS are installed */
     this.mods = {};
 
-    // The scope menu is this same mod opened as a popup (props.viewScopeMenu).
-    // It only draws the two rows; no timers or commands belong to it.
-    if (props()?.viewScopeMenu) return;
+    // The panel toolbar only draws controls; the tab strip owns sync and commands.
+    if (props()?.panelToolbar) return;
     this.tabScroll = ScrollHandle.new();
     this.tabsOverflow = false;
 
@@ -750,13 +749,47 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
+  /** Render right-panel selectors in the sidebar header or its collapsed fallback. */
+  panelControls(t, panel, body, enabled, compact) {
+    const panels = [
+      ["docker", "Docker", "mods/tabs-ref/docker.svg"],
+      ["files", "Files", "mods/files/file.svg"],
+      ["changes", "Changes", "mods/changes/changes.svg"],
+    ];
+    return panels.filter(([id]) => enabled.includes(id)).map(([id, label, icon]) => {
+      const on = panel && !panel.hidden && body?.active === id;
+      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+        .hover((style) => style.bg(t.hover)).on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+        .on_click(() => {
+          if (on) run("layout.hide", { id: "panel" });
+          else {
+            run("layout.select", { stack: "panel-body", child: id });
+            run("layout.show", { id: "panel" });
+          }
+        }).child(svg(icon).size(14))
+        .when(compact, (element) => element.tooltip(label))
+        .when(!compact, (element) => element.child(label));
+    });
+  }
+
   /**
    * Render the tab bar, including tabs, optional + overlay / new tab, optional chat toggle, and panel shortcuts.
    */
   render() {
     const t = theme();
-    // The scope menu is this mod opened as a small popup (see openViewScopeMenu).
-    if (props()?.viewScopeMenu) return this.renderViewScopeMenu(t);
+    const root = layout();
+    const panel = find(root, "panel");
+    const body = find(panel, "panel-body");
+    const toolbar = find(panel, "panel-toolbar");
+    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const panelIds = ["docker", "files", "changes"].filter((id) =>
+      Boolean(find(body, id)) && (id === "docker" || enabled.includes(id)));
+    if (props()?.panelToolbar) {
+      return h_flex().size_full().min_w(0).px(8).gap(3).items_center().bg(t.chrome)
+        .border_b(1).border_color(t.border)
+        .children(this.panelControls(t, panel, body, panelIds, false));
+    }
     const space = spaces().find(p => p.active);
     const tabs = space?.tabs ?? [];
     const allPanes = panes();
@@ -854,29 +887,14 @@ export default class Tabs extends View {
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active && (!isHolder(c) || tabs.some((t) => !isHolder(t))), el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.closeTab(c.id, space, allPanes); }).child(svg("mods/pane/close.svg").size(12))));
     };
-    const root = layout(), sidebar = find(root, "sidebar"), w = window();
+    const sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    const panel = find(root, "panel"), body = find(root, "panel-body");
-    // Docker joins the panel buttons only when the layout wires a `docker`
-    // block into `panel-body`: a layout without docker-manager never grows a
-    // dead button, and the welcome's `workspace.panels` list keeps its say.
-    const dockerPanel = Boolean(find(body, "docker"));
-    const configured = shared("workspace.panels") ?? ["files", "changes"];
-    const enabled = dockerPanel && !configured.includes("docker") ? [...configured, "docker"] : configured;
-    this.syncPanel(space, panel, body, enabled);
-    const panelButton = (id, label, icon) => {
-      const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
-    };
+    const fileGroup = find(root, "right-tab-group") ?? find(root, "file-editor-group");
+    const compact = Boolean(fileGroup && !fileGroup.hidden && props()?.splitGroupColumn);
+    this.syncPanel(space, panel, body, panelIds);
 
     const chatToggle = () => {
       const activeTab = space?.tabs?.find((x) => x.active);
@@ -1012,9 +1030,8 @@ export default class Tabs extends View {
         .when(!this.tabsOverflow, (element) => element.child(plus())))
       .when(this.tabsOverflow, (element) => element.child(plus()))
       .when(this.hasChat, el => el.child(chatToggle()))
-      .when(enabled.includes("docker") && dockerPanel, el => el.child(panelButton("docker", "Docker", "mods/tabs-ref/docker.svg")))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(!toolbar || panel?.hidden, (element) =>
+        element.children(this.panelControls(t, panel, body, panelIds, compact)))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-ref/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-ref/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-ref/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
