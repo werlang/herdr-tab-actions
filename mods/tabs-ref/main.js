@@ -1,5 +1,5 @@
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, terminals, agents, machines, run, openOverlay, closeOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, appHome, readTextFile, props } from "herdr";
 import { findPreviewEntry, promoteOpenTab } from "./preview.js";
 import { hasPlaceholder } from "./placeholders.js";
@@ -91,6 +91,8 @@ export default class Tabs extends View {
     // The scope menu is this same mod opened as a popup (props.viewScopeMenu).
     // It only draws the two rows; no timers or commands belong to it.
     if (props()?.viewScopeMenu) return;
+    this.tabScroll = ScrollHandle.new();
+    this.tabsOverflow = false;
 
     // Look for the optional mods now and again later (see OPTIONAL_MODS).
     this.probeMods(cx);
@@ -124,7 +126,15 @@ export default class Tabs extends View {
     // A tab shown later (a click, a key command, an agent selection) still
     // follows the remembered Original / Chat choice. A short beat keeps the
     // terminal from lingering on screen when the chat is the remembered view.
-    cx.timer.every(100, () => this.syncViewMode());
+    cx.timer.every(100, (cx) => {
+      this.syncViewMode();
+      const width = this.tabScroll.viewport_size().width;
+      const overflow = width > 0 && this.tabScroll.content_size().width - width > 1;
+      if (overflow !== this.tabsOverflow) {
+        this.tabsOverflow = overflow;
+        cx.notify();
+      }
+    });
     cx.timer.after(100, () => this.reorder());
   }
 
@@ -759,6 +769,10 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    const plus = () => button("tab-new", "+", () => {
+      if (this.hasNewMenu) this.openNewMenu();
+      else run("tab.new", { space: space?.id });
+    }).on_mouse_move(e => { if (e.position) this.plusPos = { x: Math.round(e.position.x - 13), y: 40 }; });
     const item = (c, i) => {
       const program = allPanes.find(p => p.tab === c.id && p.program?.agent)?.program ?? allPanes.find(p => p.tab === c.id)?.program;
       const name = this.isPlaceholder(c.id, allPanes) ? "New tab" : (/^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name);
@@ -991,14 +1005,12 @@ export default class Tabs extends View {
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      // The + rides at the end of the tab strip, next to the last tab. It
-      // scrolls with the tabs instead of sitting by the panel buttons.
+      // Put the plus beside the last tab, and dock it to the scroll edge when tabs overflow.
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+        .track_scroll(this.tabScroll)
         .children(ordered.map(item))
-        .child(button("tab-new", "+", () => {
-          if (this.hasNewMenu) this.openNewMenu();
-          else run("tab.new", { space: space?.id });
-        }).on_mouse_move(e => { if (e.position) this.plusPos = { x: Math.round(e.position.x - 13), y: 40 }; })))
+        .when(!this.tabsOverflow, (element) => element.child(plus())))
+      .when(this.tabsOverflow, (element) => element.child(plus()))
       .when(this.hasChat, el => el.child(chatToggle()))
       .when(enabled.includes("docker") && dockerPanel, el => el.child(panelButton("docker", "Docker", "mods/tabs-ref/docker.svg")))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
