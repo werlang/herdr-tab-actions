@@ -1,25 +1,13 @@
-import test, { describe, it } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_SCOPE,
   harnessOf,
   modesOf,
   savedMode,
-  scopeOf,
   viewOf,
-  withMode,
 } from "../mods/tabs-ref/view-mode.js";
 
 const pane = (tab, terminal, extra = {}) => ({ tab, terminal: terminal ?? null, ...extra });
-
-describe("scopeOf", () => {
-  it("accepts global and defaults everything else to the harness scope", () => {
-    assert.equal(scopeOf("global"), "global");
-    assert.equal(scopeOf("harness"), "harness");
-    assert.equal(scopeOf(undefined), DEFAULT_SCOPE);
-    assert.equal(scopeOf("nonsense"), DEFAULT_SCOPE);
-  });
-});
 
 describe("modesOf", () => {
   it("tolerates missing and malformed values", () => {
@@ -51,11 +39,13 @@ describe("harnessOf", () => {
     );
   });
 
-  it("falls back to the program key and ignores tabs without terminals", () => {
+  it("uses a recognized agent program key and ignores plain shells and file tabs", () => {
     assert.deepEqual(
-      harnessOf("t1", [pane("t1", "tt1", { program: { key: "shell", name: "zsh" } })]),
-      { key: "shell", label: "zsh" },
+      harnessOf("t1", [pane("t1", "tt1", { program: { key: "codex", name: "Codex", agent: true } })]),
+      { key: "codex", label: "Codex" },
     );
+    assert.equal(harnessOf("t1", [pane("t1", "tt1", { program: { key: "shell", name: "zsh" } })]), null);
+    assert.equal(harnessOf("t1", [pane("t1", null, { mod: "file-editor" })]), null);
     assert.equal(harnessOf("t1", [pane("t2", "tt1")]), null);
     assert.equal(harnessOf("t1", []), null);
   });
@@ -80,35 +70,17 @@ describe("viewOf", () => {
 });
 
 describe("savedMode", () => {
-  it("reads the global slot or the harness slot, ignoring invalid values", () => {
-    const modes = { global: "chat", harness: { opencode: "original", codex: "chat", bad: "x" } };
-    assert.equal(savedMode("global", modes, { key: "opencode" }), "chat");
-    assert.equal(savedMode("harness", modes, { key: "opencode" }), "original");
-    assert.equal(savedMode("harness", modes, { key: "codex" }), "chat");
-    assert.equal(savedMode("harness", modes, { key: "bad" }), null);
-    assert.equal(savedMode("harness", modes, null), null);
-    assert.equal(savedMode("harness", {}, { key: "opencode" }), null);
-  });
-});
-
-describe("withMode", () => {
-  it("writes one scope and preserves the others", () => {
-    const modes = { global: "chat", harness: { opencode: "chat" } };
-    assert.deepEqual(withMode("harness", modes, { key: "codex" }, "original"), {
-      global: "chat",
-      harness: { opencode: "chat", codex: "original" },
-    });
-    assert.deepEqual(withMode("global", modes, { key: "codex" }, "original"), {
-      global: "original",
-      harness: { opencode: "chat" },
-    });
-    assert.deepEqual(modes, { global: "chat", harness: { opencode: "chat" } });
+  it("reads one global choice independently of legacy harness values", () => {
+    const modes = { global: "chat", harness: { opencode: "original", codex: "chat" } };
+    assert.equal(savedMode(modes), "chat");
+    assert.equal(savedMode({ harness: modes.harness }), null);
   });
 
-  it("keeps the modes unchanged without a harness in the harness scope", () => {
-    assert.deepEqual(withMode("harness", { global: "chat" }, null, "original"), {
-      global: "chat",
-      harness: {},
-    });
+  it("recovers a valid legacy preference for the active harness", () => {
+    const modes = { harness: { opencode: "original", codex: "bad" } };
+    assert.equal(savedMode(modes, "opencode"), "original");
+    assert.equal(savedMode(modes, "codex"), null);
+    assert.equal(savedMode(modes, "claude"), null);
+    assert.equal(savedMode({ global: "bad" }), null);
   });
 });

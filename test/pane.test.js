@@ -1,7 +1,23 @@
 import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { splitDirection, splitRequest, menuRows, actions, isModPane, MOD_HOVER_DELAY_MS, resolveHeaderPane } from "../mods/pane-plus/pane.js";
+import { splitDirection, splitRequest, menuRows, actions, isModPane, MOD_HOVER_DELAY_MS, resolveHeaderPane, paneChatMode, hasViewController } from "../mods/pane-plus/pane.js";
 import { ownPane, openArgs, chooserAgents } from "../mods/new-pane/chooser.js";
+
+describe("pane header chat switch", () => {
+  it("can switch from both views while leaving shells and file editors alone", () => {
+    assert.equal(paneChatMode({ terminal: "t1", program: { agent: true } }), "original");
+    assert.equal(paneChatMode({ mod: "agent-chat" }), "chat");
+    assert.equal(paneChatMode({ terminal: "t2", program: { shell: true } }), null);
+    assert.equal(paneChatMode({ mod: "file-editor" }), null);
+  });
+
+  it("requires a visible tab bar that listens for view commands", () => {
+    const bar = { content: { mod: "tabs-ref" } };
+    assert.equal(hasViewController({ children: [{ children: [bar] }] }), true);
+    assert.equal(hasViewController({ hidden: true, children: [bar] }), false);
+    assert.equal(hasViewController({ content: { mod: "tabs-ref", props: { panelToolbar: true } } }), false);
+  });
+});
 
 describe("splitDirection", () => {
   it("keeps Herdr's right/down directions", () => {

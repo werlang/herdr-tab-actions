@@ -15,8 +15,11 @@ import {
   panes,
   spaces,
   focused,
+  layout,
   props,
   run,
+  shared,
+  setShared,
   theme,
   home,
   appHome,
@@ -25,7 +28,7 @@ import {
   closeOverlay,
   nextCommand,
 } from "herdr";
-import { splitRequest, menuRows, actions, isModPane, resolveHeaderPane } from "./pane.js";
+import { splitRequest, menuRows, actions, isModPane, resolveHeaderPane, paneChatMode, hasViewController } from "./pane.js";
 
 /** How often an installed `new-pane` is looked for again. */
 const PROBE_MS = 15000;
@@ -81,6 +84,7 @@ export default class PanePlus extends View {
 
     this.hovered = false;
     this.withChooser = false;
+    this.withChatToggle = false;
     this.probe(cx);
     cx.timer.every(PROBE_MS, (cx) => this.probe(cx));
 
@@ -99,12 +103,16 @@ export default class PanePlus extends View {
     });
   }
 
-  /** Re-check the optional chooser, so installing it applies without a restart. */
+  /** Check optional companions again so installation changes apply without a restart. */
   probe(cx) {
     cx.spawn(async (cx) => {
-      const found = await installed("new-pane");
-      if (found !== this.withChooser) {
-        this.withChooser = found;
+      const [chooser, chat, tabs] = await Promise.all(
+        ["new-pane", "agent-chat", "tabs-ref"].map(installed),
+      );
+      const chatToggle = chat && tabs;
+      if (chooser !== this.withChooser || chatToggle !== this.withChatToggle) {
+        this.withChooser = chooser;
+        this.withChatToggle = chatToggle;
         cx.notify();
       }
     });
@@ -125,10 +133,27 @@ export default class PanePlus extends View {
   }
 
   /** Split this pane, opening the New pane chooser when it is installed. */
-  split(p, direction) {
+  split(p, direction, folder) {
     if (!p) return;
+    if (p.mod === "agent-chat") {
+      // Park the hidden agent terminal so splitting chat leaves only [chat | new]
+      // instead of unzooming and exposing the TUI as a third pane.
+      const tabPanes = panes().filter((c) => c.tab === p.tab);
+      const term = tabPanes.find((c) => c.terminal && (c.program?.agent || c.app))
+        ?? tabPanes.find((c) => c.terminal);
+      if (term?.terminal) {
+        setShared("tabs.parkedTerminals", { ...(shared("tabs.parkedTerminals") ?? {}), [p.tab]: term.terminal });
+        run("terminal.park", { terminal: term.terminal });
+      }
+    } else {
+      // When splitting a terminal pane, drop any hidden chat pane so only the
+      // terminal and the new pane appear.
+      for (const chat of panes().filter((c) => c.tab === p.tab && c.mod === "agent-chat" && c.pane !== p.pane)) {
+        run("pane.close", { pane: chat.pane });
+      }
+    }
     const space = this.spaceOf(p);
-    run("pane.split", splitRequest(direction, p.pane, space?.id, p.cwd, this.withChooser));
+    run("pane.split", splitRequest(direction, p.pane, space?.id, folder ?? p.cwd, this.withChooser));
   }
 
   /** Open the move/actions popup anchored on the header button. */
@@ -162,11 +187,21 @@ export default class PanePlus extends View {
       .text_color(t.dim)
       .tooltip(label)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
         cx.stop_propagation();
         action();
       })
       .child(glyph);
+  }
+
+  /** Icon button that switches to the other view (chat or original). */
+  viewToggle(t, pane, mode) {
+    const toChat = mode !== "chat";
+    return this.button(t, `pane-view-toggle-${pane}`,
+      svg(`mods/pane-plus/${toChat ? "chat" : "terminal"}.svg`).size(14),
+      toChat ? "Show Chat" : "Show Original",
+      () => run(toChat ? "tabs-ref.showChat" : "tabs-ref.showOriginal"));
   }
 
   render(cx) {
@@ -175,25 +210,31 @@ export default class PanePlus extends View {
     const t = theme();
     const p = this.me();
     if (!p) return div();
+    const mode = this.withChatToggle && hasViewController(layout()) ? paneChatMode(p) : null;
+    const chat = mode === "chat";
+    if (isModPane(p) && !chat) return div();
+
     // A chooser or placeholder pane has no program: name it like its own screen.
     const isNewPane = p.mod === "new-pane";
     const isNewTab = p.mod === "space-pin";
     const chooser = isNewPane || isNewTab;
+    const displayPane = chat
+      ? panes().find((candidate) => candidate.tab === p.tab && paneChatMode(candidate) === "original") ?? p
+      : p;
     const name = chooser
       ? (isNewTab ? "New tab" : "New pane")
-      : ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
+      : ((displayPane.program?.agent || displayPane.program?.shell) && displayPane.program.name)
+        || displayPane.title || displayPane.program?.name || (chat ? "Chat" : "shell");
     const pic = chooser
       ? svg(isNewTab ? "mods/pane-plus/new-tab.svg" : "mods/pane-plus/new-pane.svg").size(14).flex_none().text_color(t.dim)
-      : icon(p.program, 14, t.dim);
-    const st = p.status;
+      : icon(displayPane.program, 14, t.dim);
+    const st = displayPane.status;
     const pane = p.pane;
-
-    if (isModPane(p)) {
-      // In a full mod pane (e.g. git-graph, file-editor), the mod owns its own header
-      // and controls. Returning an empty container ensures that header clicks and hover
-      // states pass directly to the mod without occlusion by the pane overlay.
-      return div();
-    }
+    const tabPanes = panes().filter((c) => c.tab === p.tab);
+    const hasPairedChat = Boolean(mode) && tabPanes.some((c) => c.mod === "agent-chat") && tabPanes.some((c) => c.terminal);
+    const canZoom = hasPairedChat
+      ? (p.zoomed ? tabPanes.length > 2 : tabPanes.length > 1)
+      : tabPanes.length > 1;
 
     return h_flex()
       .id(`pane-plus-head-${pane}`)
@@ -209,15 +250,16 @@ export default class PanePlus extends View {
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
-      .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
+      .child(div().flex_1().truncate().text_color(t.dim).child(folder(displayPane.cwd)))
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(Boolean(mode) && this.hovered, (el) => el.child(this.viewToggle(t, pane, mode)))
       .when(this.hovered, (el) => el
-        .child(this.button(t, `ph-r-${pane}`, svg("mods/pane-plus/split-right.svg").size(14), "Split right", () => this.split(p, "right")))
-        .child(this.button(t, `ph-d-${pane}`, svg("mods/pane-plus/split-down.svg").size(14), "Split down", () => this.split(p, "down")))
+        .child(this.button(t, `ph-r-${pane}`, svg("mods/pane-plus/split-right.svg").size(14), "Split right", () => this.split(p, "right", displayPane.cwd)))
+        .child(this.button(t, `ph-d-${pane}`, svg("mods/pane-plus/split-down.svg").size(14), "Split down", () => this.split(p, "down", displayPane.cwd)))
         .when(p.movable, (row) => row.child(this.button(t, `ph-m-${pane}`, svg("mods/pane-plus/move.svg").size(14), "Move pane", () => this.openMenu(p))))
-        .child(this.button(t, `ph-z-${pane}`, svg(p.zoomed ? "mods/pane-plus/unzoom.svg" : "mods/pane-plus/zoom.svg").size(14), p.zoomed ? "Unzoom" : "Zoom", () => run("pane.zoom", { pane })))
+        .when(canZoom, (row) => row.child(this.button(t, `ph-z-${pane}`, svg(p.zoomed ? "mods/pane-plus/unzoom.svg" : "mods/pane-plus/zoom.svg").size(14), p.zoomed ? "Unzoom" : "Zoom", () => run("pane.zoom", { pane }))))
         .child(this.button(t, `ph-x-${pane}`, svg("mods/pane-plus/close.svg").size(14), "Close pane", () => run("pane.close", { pane }))));
   }
 

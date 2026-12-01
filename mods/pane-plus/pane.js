@@ -104,6 +104,19 @@ export function isModPane(pane) {
   return Boolean(pane?.mod && pane.mod !== "new-pane" && pane.mod !== "space-pin");
 }
 
+/** Only agent terminals and chat panes have an Original / Chat view. */
+export function paneChatMode(pane) {
+  if (pane?.mod === "agent-chat") return "chat";
+  return pane?.terminal && (pane.program?.agent || pane.app) ? "original" : null;
+}
+
+/** The tab bar handles view commands. Its sidebar-toolbar copy only paints controls. */
+export function hasViewController(node) {
+  if (!node || node.hidden) return false;
+  if (node.content?.mod === "tabs-ref" && !node.content.props?.panelToolbar) return true;
+  return (node.children ?? []).some(hasViewController);
+}
+
 /**
  * Delay in milliseconds before revealing the action pill on a mod pane.
  *

@@ -3,7 +3,7 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, terminals, agents, machines, run, openOverlay, closeOverlay, theme, window, shared, setShared, layout, settings, focused, nextCommand, appHome, readTextFile, props } from "herdr";
 import { findPreviewEntry, promoteOpenTab } from "./preview.js";
 import { hasPlaceholder } from "./placeholders.js";
-import { harnessOf, modesOf, savedMode, scopeOf, viewOf, withMode } from "./view-mode.js";
+import { harnessOf, modesOf, savedMode, viewOf } from "./view-mode.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -114,7 +114,8 @@ export default class Tabs extends View {
         else if (command === "pin") this.togglePin();
         else if (command === "reorder") this.reorder();
         else if (command === "newTab" || command === "newTerminal") this.openNewTab();
-        else if (command === "viewScope") this.openViewScopeMenu();
+        else if (command === "showChat") this.selectViewMode("chat");
+        else if (command === "showOriginal") this.selectViewMode("original");
         else if (/^select[1-9]$/.test(command)) this.selectNth(Number(command.slice(6)));
         cx.notify();
       }
@@ -164,34 +165,56 @@ export default class Tabs extends View {
   get hasNewMenu() { return Boolean(this.mods["new-menu-plus"]); }
   get hasChat() { return Boolean(this.mods["agent-chat"]); }
 
-  /** The shown tab and the agent program that scopes its view mode. */
+  /** The shown tab and its agent program for legacy preference migration. */
   activeView() {
     const tab = spaces().find((s) => s.active)?.tabs?.find((x) => x.active) ?? null;
     return { tab, harness: tab ? harnessOf(tab.id, panes()) : null };
   }
 
-  /** Where Original / Chat is remembered: one slot for every agent, or one per harness. */
-  viewScope() {
-    return scopeOf(shared("tabs.viewScope"));
+  /** Persist one Original / Chat choice and inherit the active legacy choice if needed. */
+  agentViewMode(harness) {
+    const modes = modesOf(shared("tabs.viewModes"));
+    const global = savedMode(modes);
+    if (global) return global;
+    const legacy = harness ? savedMode(modes, harness.key) : null;
+    if (legacy) this.saveViewMode(legacy);
+    return legacy;
   }
 
-  /** The remembered Original / Chat modes, as stored. */
-  viewModes() {
-    return modesOf(shared("tabs.viewModes"));
-  }
-
-  /**
-   * Remembers the mode just chosen under the current scope, so the next tabs
-   * of that scope open the same way.
-   * @param {"chat" | "original"} mode
-   */
+  /** Remember the selected view for every agent tab. */
   saveViewMode(mode) {
-    const { harness } = this.activeView();
-    const scope = this.viewScope();
-    if (scope === "harness" && !harness) return;
-    const modes = this.viewModes();
-    if (savedMode(scope, modes, harness) === mode) return;
-    setShared("tabs.viewModes", withMode(scope, modes, harness, mode));
+    const modes = modesOf(shared("tabs.viewModes"));
+    if (savedMode(modes) === mode) return;
+    setShared("tabs.viewModes", { ...modes, global: mode });
+  }
+
+  /** Apply a pane-header choice and remember it for other agent tabs. */
+  selectViewMode(mode) {
+    if (!this.hasChat) return;
+    const { tab, harness } = this.activeView();
+    if (!tab || (!harness && !panes().some((pane) => pane.tab === tab.id && pane.mod === "agent-chat"))) return;
+    this.saveViewMode(mode);
+    if (mode === "chat") this.showChat(tab);
+    else {
+      if (this.pendingZoomChat?.tab === tab.id) this.pendingZoomChat = null;
+      this.showOriginal(tab);
+    }
+  }
+
+  /** Finish a newly created chat split after Herdr publishes its pane ID. */
+  finishChatSplit(tabId, allPanes) {
+    const pending = this.pendingZoomChat;
+    if (!pending) return false;
+    if (Date.now() >= pending.until) {
+      this.pendingZoomChat = null;
+      return false;
+    }
+    if (pending.tab !== tabId) return false;
+    const chat = allPanes.find((pane) => pane.tab === tabId && pane.mod === "agent-chat");
+    if (!chat) return false;
+    this.pendingZoomChat = null;
+    if (!chat.zoomed) run("pane.zoom", { pane: chat.pane });
+    return true;
   }
 
   /**
@@ -202,9 +225,10 @@ export default class Tabs extends View {
    * @returns {boolean} whether a view command was issued (and focused its pane)
    */
   applySavedMode(tab, allPanes = panes()) {
+    if (!this.hasChat) return false;
     const harness = harnessOf(tab.id, allPanes);
     if (!harness) return false;
-    const mode = savedMode(this.viewScope(), this.viewModes(), harness);
+    const mode = this.agentViewMode(harness);
     if (!mode || viewOf(tab.id, allPanes) === mode) return false;
     if (mode === "chat") this.showChat(tab);
     else this.showOriginal(tab, false);
@@ -215,7 +239,8 @@ export default class Tabs extends View {
   showChat(tab) {
     const allPanes = panes();
     const chatPane = allPanes.find((p) => p.tab === tab.id && p.mod === "agent-chat");
-    const terminalPane = allPanes.find((p) => p.tab === tab.id && p.terminal);
+    const terminalPane = allPanes.find((p) => p.tab === tab.id && p.terminal && (p.program?.agent || p.app))
+      ?? allPanes.find((p) => p.tab === tab.id && p.terminal);
     if (!chatPane) {
       // A split is already on its way; the pending zoom lands it. Splitting
       // again here would leave two chat panes in the tab.
@@ -239,11 +264,27 @@ export default class Tabs extends View {
    * @param {boolean} [create]
    */
   showOriginal(tab, create = true) {
-    const terminalPane = panes().find((p) => p.tab === tab.id && p.terminal);
+    const allPanes = panes();
+    const terminalPane = allPanes.find((p) => p.tab === tab.id && p.terminal && (p.program?.agent || p.app))
+      ?? allPanes.find((p) => p.tab === tab.id && p.terminal);
     if (terminalPane) {
       if (!terminalPane.zoomed) run("pane.zoom", { pane: terminalPane.pane });
       run("pane.focus", { pane: terminalPane.pane });
-    } else if (create) {
+      return;
+    }
+    const parkedMap = shared("tabs.parkedTerminals") ?? {};
+    const parked = parkedMap[tab.id];
+    if (parked && terminals().some((t) => t.address === parked && t.state === "live")) {
+      const chatPane = allPanes.find((p) => p.tab === tab.id && p.mod === "agent-chat");
+      if (chatPane) run("pane.focus", { pane: chatPane.pane });
+      run("terminal.keep", { terminal: parked, place: "right" });
+      if (chatPane) run("pane.close", { pane: chatPane.pane });
+      const next = { ...parkedMap };
+      delete next[tab.id];
+      setShared("tabs.parkedTerminals", next);
+      return;
+    }
+    if (create) {
       run("terminal.open", { place: "right" });
     }
   }
@@ -253,8 +294,12 @@ export default class Tabs extends View {
    * tab/harness/mode keeps the timer from fighting a manual zoom.
    */
   syncViewMode() {
+    if (!this.hasChat) return;
     const space = spaces().find((s) => s.active);
     const { tab, harness } = this.activeView();
+    const allPanes = panes();
+    // Reconcile the remembered mode from the next snapshot after zooming.
+    if (this.finishChatSplit(tab?.id, allPanes)) return;
     if (!tab) return;
     // Coming back to a tab (or space) is a fresh visit: the view may have been
     // zoomed back to the terminal while it was away, so the remembered mode
@@ -266,112 +311,14 @@ export default class Tabs extends View {
       this._viewApplied = null;
     }
     if (!harness) return;
-    const mode = savedMode(this.viewScope(), this.viewModes(), harness);
+    const mode = this.agentViewMode(harness);
     if (!mode) return;
     const applied = `${tab.id}\u0000${harness.key}\u0000${mode}`;
     if (this._viewApplied === applied) return;
     this._viewApplied = applied;
-    if (viewOf(tab.id, panes()) === mode) return;
+    if (viewOf(tab.id, allPanes) === mode) return;
     if (mode === "chat") this.showChat(tab);
     else this.showOriginal(tab, false);
-  }
-
-  /**
-   * Opens the tiny Original / Chat scope menu beside the toggle.
-   * `position` is the click, in window pixels: the menu hangs under it and
-   * lines its right edge up with the chevron. Without one (a key command),
-   * it opens at the pointer.
-   * @param {{x: number, y: number} | null} [position]
-   */
-  openViewScopeMenu(position = null) {
-    if (this._scopeMenu) closeOverlay(this._scopeMenu);
-    const at = position
-      ? { x: Math.max(8, Math.round(position.x) - 250), y: Math.round(position.y) + 16 }
-      : "pointer";
-    this._scopeMenu = openOverlay({
-      mod: "tabs-ref",
-      kind: "popup",
-      width: 250,
-      height: 106,
-      at,
-      props: { viewScopeMenu: true },
-    });
-  }
-
-  /**
-   * The popup body: choose whether the Original / Chat choice belongs to all
-   * agents (global) or only to the tab's harness.
-   * @param {any} t theme
-   */
-  renderViewScopeMenu(t) {
-    const { tab, harness } = this.activeView();
-    const scope = this.viewScope();
-    const select = (value, cx) => {
-      // The choice on screen becomes the choice remembered at this scope.
-      if (tab && harness) {
-        const mode = viewOf(tab.id, panes());
-        const modes = this.viewModes();
-        if (savedMode(value, modes, harness) !== mode) {
-          setShared("tabs.viewModes", withMode(value, modes, harness, mode));
-        }
-      }
-      setShared("tabs.viewScope", value);
-      closeOverlay(props().overlay);
-      cx.timer.after(100, () => this.syncViewMode());
-    };
-    const row = (id, label, note, active, enabled = true) => {
-      let el = h_flex()
-        .id(id)
-        .h(31)
-        .px(8)
-        .gap(9)
-        .rounded(7)
-        .items_center()
-        .text_color(enabled ? t.foreground : t.dim);
-      if (enabled) {
-        el = el
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => select(id === "scope-global" ? "global" : "harness", cx));
-      }
-      return el
-        .child(
-          h_flex()
-            .w(14)
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .when(active, (x) =>
-              x.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.foreground))
-            )
-        )
-        .child(div().flex_1().child(label))
-        .child(div().text_size(10.5).text_color(t.dim).child(note));
-    };
-    return v_flex()
-      .w_full()
-      .p(5)
-      .bg(t.popover)
-      .text_size(12.8)
-      .child(
-        div()
-          .px(8)
-          .pt(4)
-          .pb(6)
-          .text_size(11)
-          .text_color(t.dim)
-          .child("Apply Original / Chat to")
-      )
-      .child(row("scope-global", "All agents", "Global", scope === "global"))
-      .child(
-        row(
-          "scope-harness",
-          harness ? `${harness.label} only` : "This agent only",
-          "Per harness",
-          scope === "harness",
-          Boolean(harness)
-        )
-      );
   }
 
   /**
@@ -919,130 +866,6 @@ export default class Tabs extends View {
     const compact = Boolean(fileGroup && !fileGroup.hidden && props()?.splitGroupColumn);
     this.syncPanel(space, panel, body, panelIds);
 
-    const chatToggle = () => {
-      const activeTab = space?.tabs?.find((x) => x.active);
-      const activeTabId = activeTab?.id;
-      const tabPanes = panes().filter((p) => p.tab === activeTabId);
-      const chatPane = tabPanes.find((p) => p.mod === "agent-chat");
-      const terminalPane = tabPanes.find((p) => p.terminal);
-      const isChat = Boolean(chatPane && (chatPane.zoomed || !terminalPane));
-      const { harness } = this.activeView();
-      const scopeLabel =
-        this.viewScope() === "global" ? "All agents" : harness ? `${harness.label} only` : "Per agent";
-      // The click position anchors the scope menu under the chevron.
-      let scopePos = null;
-
-      // Auto-zoom chatPane right after initial creation once Herdr registers it
-      if (this.pendingZoomChat) {
-        if (this.pendingZoomChat.tab === activeTabId && Date.now() < this.pendingZoomChat.until) {
-          if (chatPane) {
-            this.pendingZoomChat = null;
-            if (!chatPane.zoomed) {
-              run("pane.zoom", { pane: chatPane.pane });
-            }
-          }
-        } else {
-          this.pendingZoomChat = null;
-        }
-      }
-
-      const pickChat = () => {
-        this.saveViewMode("chat");
-        if (activeTab) this.showChat(activeTab);
-      };
-      const pickOriginal = () => {
-        this.saveViewMode("original");
-        if (activeTab) this.showOriginal(activeTab);
-      };
-
-      return h_flex()
-        .flex_none()
-        .items_center()
-        .gap(3)
-        .child(
-          h_flex()
-            .id("view-mode-toggle-bar")
-            .h(26)
-            .p(2)
-            .gap(2)
-            .flex_none()
-            .items_center()
-            .rounded(6)
-            .bg(t.raised || t.chrome)
-            .border_1()
-            .border_color(t.border)
-            .on_mouse_down("left", stop)
-            .child(
-              h_flex()
-                .id("toggle-original-view")
-                .h(20)
-                .px(6)
-                .gap(4)
-                .items_center()
-                .rounded(4)
-                .when(!isChat, (el) => el.bg(t.selected || t.raised).border_1().border_color(t.border))
-                .cursor_pointer()
-                .hover((s) => (!isChat ? s : s.bg(t.hover)))
-                .on_click(pickOriginal)
-                .child(svg("mods/tabs-ref/terminal.svg").size(12).text_color(!isChat ? t.accent : t.muted))
-                .child(
-                  div()
-                    .text_size(11)
-                    .font_medium()
-                    .text_color(!isChat ? t.foreground : t.muted)
-                    .child("Original")
-                )
-            )
-            .child(
-              h_flex()
-                .id("toggle-chat-view")
-                .h(20)
-                .px(6)
-                .gap(4)
-                .items_center()
-                .rounded(4)
-                .when(isChat, (el) => el.bg(t.selected || t.raised).border_1().border_color(t.border))
-                .cursor_pointer()
-                .hover((s) => (isChat ? s : s.bg(t.hover)))
-                .on_click(() => {
-                  if (isChat) pickOriginal();
-                  else pickChat();
-                })
-                .child(svg("mods/tabs-ref/chat.svg").size(12).text_color(isChat ? t.accent : t.muted))
-                .child(
-                  div()
-                    .text_size(11)
-                    .font_medium()
-                    .text_color(isChat ? t.foreground : t.muted)
-                    .child("Chat")
-                )
-            )
-        )
-        .child(
-          h_flex()
-            .id("view-mode-scope")
-            .h(26)
-            .w(18)
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded(6)
-            .text_color(t.dim)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_mouse_down("left", (e, cx) => {
-              cx.stop_propagation();
-              scopePos = e.position ?? null;
-            })
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              this.openViewScopeMenu(scopePos);
-            })
-            .tooltip(`View mode applies to: ${scopeLabel}`)
-            .child(svg("mods/workspace-chrome/chevron-down.svg").size(11).text_color(t.muted))
-        );
-    };
-
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
@@ -1052,7 +875,6 @@ export default class Tabs extends View {
         .children(ordered.map(item))
         .when(!this.tabsOverflow, (element) => element.child(plus())))
       .when(this.tabsOverflow, (element) => element.child(plus()))
-      .when(this.hasChat, el => el.child(chatToggle()))
       .when(!toolbar || panel?.hidden, (element) =>
         element.children(this.panelControls(t, panel, body, panelIds, compact)))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-ref/win-min.svg").size(16) : "−", () => run("window.minimize")))
