@@ -22,8 +22,13 @@ Right-clicking a tab opens a context menu with:
 Right-clicking a terminal pane opens the same menu rooted on that pane's
 terminal and pane actions (split, zoom, park, close).
 
-Hovering a pane shows the **pane header**: program and folder, then Split right,
-Split down, Move, Zoom and Close. Move opens a menu with left/right/up/down.
+Moving the pointer to the top of a pane shows its **pane header** (the header
+row is reserved in-flow, so the content below it stays readjusted and its top
+items reachable): program and folder, then Split right, Split down, Move,
+Zoom and Close. Move opens a menu with left/right/up/down. On a full mod pane
+such as file-editor nothing is drawn in that row (it is painted with the
+chrome surface so it merges into the mod's own header below) — and the pane
+actions live in the right-click menu and key commands.
 
 A split opens the **New pane** chooser instead of a bare terminal when that mod
 is installed. It mirrors the New tab screen: **Terminal** (`T` or Enter) and the
@@ -81,7 +86,7 @@ chooser's place.
 - Pinned tabs show a pin icon and move to the front.
 - `cmd+w` on a pinned tab selects the closest tab instead of closing.
 - Copy reference places the correct `hc` address on the clipboard.
-- The pane header shows split/move/zoom/close on hover.
+- The pane header shows split/move/zoom/close when the pointer approaches the top of the pane, with the content readjusted below its reserved row.
 - A split opens the **New pane** chooser; Terminal and agents open in that split.
 - Move reorders a pane with its neighbor.
 - Clicking any toast notification opens a modal dialog showing the full message, selectable/copyable text, and action button.

@@ -1,6 +1,6 @@
 import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { splitDirection, splitRequest, menuRows, actions, isModPane, MOD_HOVER_DELAY_MS, resolveHeaderPane, paneChatMode, hasViewController } from "../mods/pane-plus/pane.js";
+import { splitDirection, splitRequest, menuRows, actions, isModPane, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "../mods/pane-plus/pane.js";
 import { ownPane, openArgs, chooserAgents } from "../mods/new-pane/chooser.js";
 
 describe("pane header chat switch", () => {
@@ -163,8 +163,29 @@ describe("isModPane", () => {
     assert.equal(isModPane(undefined), false);
   });
 
-  it("defines a deliberate dwell delay between 300ms and 600ms", () => {
-    assert.ok(MOD_HOVER_DELAY_MS >= 300 && MOD_HOVER_DELAY_MS <= 600);
+});
+
+describe("headerView", () => {
+  it("keeps an invisible reserved strip until the pointer approaches the top row", () => {
+    assert.equal(headerView({ pane: "p1", terminal: "t1" }, false), "strip");
+    assert.equal(headerView({ pane: "p3", mod: "new-pane" }, false), "strip");
+  });
+
+  it("shows the full bar on terminal and chooser panes once approached", () => {
+    assert.equal(headerView({ pane: "p1", terminal: "t1", program: { agent: true } }, true), "bar");
+    assert.equal(headerView({ pane: "p2", mod: "new-pane" }, true), "bar");
+    assert.equal(headerView({ pane: "p3", mod: "space-pin" }, true), "bar");
+  });
+
+  it("never draws on full mod panes, which own their header below the row", () => {
+    assert.equal(headerView({ pane: "p1", mod: "file-editor" }, true), "blank");
+    assert.equal(headerView({ pane: "p1", mod: "file-editor" }, false), "blank");
+    assert.equal(headerView({ pane: "p2", mod: "git-graph" }, true), "blank");
+  });
+
+  it("shows the full bar on the agent-chat view, not a pill", () => {
+    assert.equal(headerView({ pane: "p1", mod: "agent-chat" }, true), "bar");
+    assert.equal(headerView({ pane: "p1", mod: "agent-chat" }, false), "strip");
   });
 });
 

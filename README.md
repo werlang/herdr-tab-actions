@@ -29,8 +29,11 @@ the full feature, or only the ones you want.
 
 ## Splitting and reordering panes
 
-`pane-plus` draws the header on every pane; the layout's `reveal` decides when
-it shows. Hover a pane and use:
+`pane-plus` draws the header on every pane. The layout mounts it in-flow
+(`"reveal": "always"`), so the header row is reserved and the pane content sits
+below it, readjusted — the header never covers the content's own top items.
+The bar stays invisible until the pointer reaches the top row of the pane;
+approach the top and use:
 
 - **Split right** — side by side; the new pane goes to the right.
 - **Split down** — stacked; the new pane goes below.
@@ -218,7 +221,7 @@ overwriting the shipped mod.
                "content": { "mod": "pane-plus" },
                "height": 30,
                "position": "top",
-               "reveal": "hover"
+               "reveal": "always"
              }
            }
          }
@@ -228,8 +231,11 @@ overwriting the shipped mod.
    ```
 
    `new-pane` needs no layout slot: `pane-plus` and `ref-menu` create it inside a
-   split. Use `"reveal": "always"` instead of `"hover"` if you want the header
-   permanently visible.
+   split. Keep `"reveal": "always"`: the header row stays reserved in-flow (so
+   the content below it is readjusted and its top items stay reachable), while
+   `pane-plus` shows the bar only when the pointer approaches the top of the
+   pane. With `"reveal": "hover"` the header would instead overlay the pane's
+   top whenever the mouse is anywhere inside it.
 
    If using a shipped layout, clone it first:
 

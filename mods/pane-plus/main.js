@@ -8,6 +8,12 @@
 // A split opens `new-pane` when that mod is installed, so the new pane starts
 // with the same Terminal/agent chooser as the New tab placeholder; without it,
 // the split opens a terminal directly like Herdr's shipped pane header.
+//
+// The layout mounts this header in-flow (`"reveal": "always"`), so the frame
+// reserves its row and the pane content sits below it instead of being covered
+// by an overlay. The bar itself stays invisible until the pointer reaches the
+// header row at the top of the pane, so the content's own top items stay
+// reachable while the mouse is anywhere else in the pane.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -28,7 +34,7 @@ import {
   closeOverlay,
   nextCommand,
 } from "herdr";
-import { splitRequest, menuRows, actions, isModPane, resolveHeaderPane, paneChatMode, hasViewController } from "./pane.js";
+import { splitRequest, menuRows, actions, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "./pane.js";
 
 /** How often an installed `new-pane` is looked for again. */
 const PROBE_MS = 15000;
@@ -204,6 +210,35 @@ export default class PanePlus extends View {
       () => run(toChat ? "tabs-ref.showChat" : "tabs-ref.showOriginal"));
   }
 
+  /**
+   * The reserved header row every view starts from: full-width, watching for
+   * the pointer to approach the top of the pane. Unapproached it draws
+   * nothing (the frame still reserves the row, so the content below stays
+   * readjusted); approached, the bar styles and children layer on top.
+   * A click anywhere on the row focuses the pane, like the old header.
+   */
+  headerStrip(pane) {
+    return h_flex()
+      .id(`pane-plus-head-${pane}`)
+      .size_full()
+      .items_center()
+      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+      .on_click(() => run("pane.focus", { pane }));
+  }
+
+  /** The split/move/zoom/close buttons of the approached bar. */
+  actionButtons(t, p, cwd, canZoom) {
+    const pane = p.pane;
+    const buttons = [
+      this.button(t, `ph-r-${pane}`, svg("mods/pane-plus/split-right.svg").size(14), "Split right", () => this.split(p, "right", cwd)),
+      this.button(t, `ph-d-${pane}`, svg("mods/pane-plus/split-down.svg").size(14), "Split down", () => this.split(p, "down", cwd)),
+    ];
+    if (p.movable) buttons.push(this.button(t, `ph-m-${pane}`, svg("mods/pane-plus/move.svg").size(14), "Move pane", () => this.openMenu(p)));
+    if (canZoom) buttons.push(this.button(t, `ph-z-${pane}`, svg(p.zoomed ? "mods/pane-plus/unzoom.svg" : "mods/pane-plus/zoom.svg").size(14), p.zoomed ? "Unzoom" : "Zoom", () => run("pane.zoom", { pane })));
+    buttons.push(this.button(t, `ph-x-${pane}`, svg("mods/pane-plus/close.svg").size(14), "Close pane", () => run("pane.close", { pane })));
+    return buttons;
+  }
+
   render(cx) {
     if (props()?.menu) return this.renderMenu(cx);
 
@@ -212,7 +247,19 @@ export default class PanePlus extends View {
     if (!p) return div();
     const mode = this.withChatToggle && hasViewController(layout()) ? paneChatMode(p) : null;
     const chat = mode === "chat";
-    if (isModPane(p) && !chat) return div();
+    const pane = p.pane;
+    const tabPanes = panes().filter((c) => c.tab === p.tab);
+    const hasPairedChat = Boolean(mode) && tabPanes.some((c) => c.mod === "agent-chat") && tabPanes.some((c) => c.terminal);
+    const canZoom = hasPairedChat
+      ? (p.zoomed ? tabPanes.length > 2 : tabPanes.length > 1)
+      : tabPanes.length > 1;
+
+    // Hidden until the pointer approaches the top row. The reserved row
+    // itself is the approach target, so the content below never moves and
+    // its top items stay reachable while the header is away.
+    const view = headerView(p, this.hovered);
+    if (view === "blank") return this.headerStrip(pane).bg(t.chrome);
+    if (view === "strip") return this.headerStrip(pane);
 
     // A chooser or placeholder pane has no program: name it like its own screen.
     const isNewPane = p.mod === "new-pane";
@@ -229,38 +276,22 @@ export default class PanePlus extends View {
       ? svg(isNewTab ? "mods/pane-plus/new-tab.svg" : "mods/pane-plus/new-pane.svg").size(14).flex_none().text_color(t.dim)
       : icon(displayPane.program, 14, t.dim);
     const st = displayPane.status;
-    const pane = p.pane;
-    const tabPanes = panes().filter((c) => c.tab === p.tab);
-    const hasPairedChat = Boolean(mode) && tabPanes.some((c) => c.mod === "agent-chat") && tabPanes.some((c) => c.terminal);
-    const canZoom = hasPairedChat
-      ? (p.zoomed ? tabPanes.length > 2 : tabPanes.length > 1)
-      : tabPanes.length > 1;
 
-    return h_flex()
-      .id(`pane-plus-head-${pane}`)
-      .size_full()
+    return this.headerStrip(pane)
       .px(10)
       .gap(8)
-      .items_center()
       .bg(t.background)
       .border_b(1)
       .border_color(t.border)
       .text_size(12)
-      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
-      .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(displayPane.cwd)))
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-      .when(Boolean(mode) && this.hovered, (el) => el.child(this.viewToggle(t, pane, mode)))
-      .when(this.hovered, (el) => el
-        .child(this.button(t, `ph-r-${pane}`, svg("mods/pane-plus/split-right.svg").size(14), "Split right", () => this.split(p, "right", displayPane.cwd)))
-        .child(this.button(t, `ph-d-${pane}`, svg("mods/pane-plus/split-down.svg").size(14), "Split down", () => this.split(p, "down", displayPane.cwd)))
-        .when(p.movable, (row) => row.child(this.button(t, `ph-m-${pane}`, svg("mods/pane-plus/move.svg").size(14), "Move pane", () => this.openMenu(p))))
-        .when(canZoom, (row) => row.child(this.button(t, `ph-z-${pane}`, svg(p.zoomed ? "mods/pane-plus/unzoom.svg" : "mods/pane-plus/zoom.svg").size(14), p.zoomed ? "Unzoom" : "Zoom", () => run("pane.zoom", { pane }))))
-        .child(this.button(t, `ph-x-${pane}`, svg("mods/pane-plus/close.svg").size(14), "Close pane", () => run("pane.close", { pane }))));
+      .when(Boolean(mode), (el) => el.child(this.viewToggle(t, pane, mode)))
+      .children(this.actionButtons(t, p, displayPane.cwd, canZoom));
   }
 
   /** Run one actions-menu choice and close the popup. */

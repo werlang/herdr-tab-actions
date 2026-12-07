@@ -4,7 +4,7 @@ Source of truth for the Herdr **tabs, panes, and terminal references** mods:
 
 - `mods/tabs-ref` — clone of the tab bar that opens `ref-menu` on right-click, shows the pin icon, keeps pinned tabs ahead of regular tabs, hides the New tab (`space-pin`) placeholder when normal tabs exist (unless selected), places the `+` button at the end of the bar (after the last visible tab), shows a **Docker** button to the left of **Files** when the layout mounts a `docker` block in `panel-body` (with the same per-space toggle as Files/Changes), and handles `tabs-ref.closeTab`, `tabs-ref.newTab`, and `tabs-ref.select1`..`select9`.
 - `mods/ref-menu` — clone of the pane and tab context menu with **Pin tab / Unpin tab** and **Copy reference** (copies the terminal's `hc` address + context to the clipboard via `ref.js`). With `new-pane` installed, **Split right** / **Split down** open the chooser in the new pane; without it, they open a terminal directly.
-- `mods/pane-plus` — clone of the shipped `pane` header: shows program, folder, and status and, on hover, **Split right**, **Split down**, **Move**, **Zoom**, and **Close** buttons. Splits open `new-pane` when installed; otherwise they open a terminal directly. The Move button opens its own popup (props `{ menu: pane }`) with Split right/down, Move left/right/up/down, Zoom, and Close.
+- `mods/pane-plus` — clone of the shipped `pane` header: shows program, folder, and status and, when the pointer reaches the header row at the top of the pane, **Split right**, **Split down**, **Move**, **Zoom**, and **Close** buttons. Splits open `new-pane` when it is installed; otherwise they open a terminal directly. The Move button opens its own popup (props `{ menu: pane }`) with Split right/down, Move left/right/up/down, Zoom, and Close.
 - `mods/new-pane` — the **New pane** chooser (same visual style as `space-pin`'s New tab): Terminal (`T`/Enter) and installed agents (`1`–`9`). On selection, opens the terminal/agent in the split and closes the chooser pane so the selection takes its place.
 - `mods/toast-plus` — uniquely named clone of the shipped `toast` mod: clicking any notification opens a centered modal dialog showing the full title, full message with preserved line breaks and scrolling, a button to copy the message to the clipboard (`cx.write_to_clipboard`), a button to run the original action (if any), and a Close/Esc button. The name cannot be `toast` because Herdr restores the shipped mod on every start (custom goes to `toast-edited*`), so the layout selects the clone at root with `"toast": "toast-plus"`. Formatting logic lives in `toast-logic.js` and is tested in pure Node.
 
@@ -19,12 +19,12 @@ Source of truth for the Herdr **tabs, panes, and terminal references** mods:
     "content": { "mod": "pane-plus" },
     "height": 30,
     "position": "top",
-    "reveal": "hover"
+    "reveal": "always"
   }
 }
 ```
 
-`lone: true` is required: without it, a tab's single pane (where the first split starts) has no frame and the header does not appear. `reveal: "hover"` shows the header only when hovering the pane; `"always"` keeps it fixed.
+`lone: true` is required: without it, a tab's single pane (where the first split starts) has no frame and the header does not appear. Keep `reveal: "always"`: the frame then reserves the header row in-flow and the pane content sits below it, readjusted. `reveal: "hover"` instead draws the header as an overlay over the pane's top whenever the pointer is anywhere inside it, which covers the content's own top items. `pane-plus` itself stays invisible until the pointer reaches that reserved top row, then shows the bar (see `headerView` in `pane.js`); on a full mod pane (file-editor, git-graph) it never draws in that row, since the mod owns its header below it — the pane actions there live in the right-click menu and the keyboard commands — and it paints the row with the chrome surface so the reserved row merges into the mod's own header instead of reading as an empty bar. `file-editor` goes one step further and shifts its whole tab up over the row (`paneHeaderReserve` in herdr-file-editor), so its header sits directly under the pane border.
 
 Buttons:
 
@@ -129,7 +129,7 @@ The layout points the `tabs` block to `tabs-ref`, root `terminal_menu` to `ref-m
     "content": { "mod": "pane-plus" },
     "height": 30,
     "position": "top",
-    "reveal": "hover"
+    "reveal": "always"
   }
 }
 ```

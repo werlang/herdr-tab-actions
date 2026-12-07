@@ -118,10 +118,29 @@ export function hasViewController(node) {
 }
 
 /**
- * Delay in milliseconds before revealing the action pill on a mod pane.
+ * What the pane header draws for one pane.
  *
- * A deliberate dwell delay gives quick clicks a clear path to underlying
- * controls (like a mod's top-right refresh/search buttons) while still
- * revealing pane actions when the user pauses in the corner.
+ * The layout mounts the header in-flow (`"reveal": "always"`), so the frame
+ * reserves the header row and the pane content sits below it, readjusted,
+ * instead of being covered by an overlay. The header itself stays invisible
+ * until the pointer reaches that top row — approaching the top of the pane —
+ * which keeps the content's own top items reachable in the meantime:
+ *
+ * - `"strip"`: an invisible row that only waits for the pointer (and focuses
+ *   the pane on click).
+ * - `"blank"`: a full mod pane (file-editor, git-graph, ...) — it owns its
+ *   header below this row, so the row draws nothing and blocks nothing; its
+ *   pane actions live in the right-click menu and the keyboard commands. The
+ *   caller paints this row with the chrome surface so the reserved row merges
+ *   into the mod's own header instead of reading as an empty bar above it.
+ * - `"bar"`: a terminal, chooser or the agent-chat view, approached at the
+ *   top row, with its name, folder, status and action buttons.
+ *
+ * @param {{ mod?: string, terminal?: string } | null | undefined} pane
+ * @param {boolean} hovered whether the pointer is over the header row
+ * @returns {"strip" | "blank" | "bar"}
  */
-export const MOD_HOVER_DELAY_MS = 400;
+export function headerView(pane, hovered) {
+  if (isModPane(pane) && paneChatMode(pane) !== "chat") return "blank";
+  return hovered ? "bar" : "strip";
+}
