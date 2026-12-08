@@ -35,6 +35,7 @@ import {
   nextCommand,
 } from "herdr";
 import { splitRequest, menuRows, actions, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "./pane.js";
+import { groupView } from "./group-view.js";
 
 /** How often an installed `new-pane` is looked for again. */
 const PROBE_MS = 15000;
@@ -89,6 +90,8 @@ export default class PanePlus extends View {
     }
 
     this.hovered = false;
+    // Right-group layout blocks own their Original / Chat views.
+    if (props()?.groupView) return;
     this.withChooser = false;
     this.withChatToggle = false;
     this.probe(cx);
@@ -202,12 +205,12 @@ export default class PanePlus extends View {
   }
 
   /** Icon button that switches to the other view (chat or original). */
-  viewToggle(t, pane, mode) {
+  viewToggle(t, pane, mode, action) {
     const toChat = mode !== "chat";
     return this.button(t, `pane-view-toggle-${pane}`,
       svg(`mods/pane-plus/${toChat ? "chat" : "terminal"}.svg`).size(14),
       toChat ? "Show Chat" : "Show Original",
-      () => run(toChat ? "tabs-ref.showChat" : "tabs-ref.showOriginal"));
+      action ?? (() => run(toChat ? "tabs-ref.showChat" : "tabs-ref.showOriginal")));
   }
 
   /**
@@ -217,13 +220,13 @@ export default class PanePlus extends View {
    * readjusted); approached, the bar styles and children layer on top.
    * A click anywhere on the row focuses the pane, like the old header.
    */
-  headerStrip(pane) {
+  headerStrip(pane, focus = () => run("pane.focus", { pane })) {
     return h_flex()
       .id(`pane-plus-head-${pane}`)
       .size_full()
       .items_center()
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
-      .on_click(() => run("pane.focus", { pane }));
+      .on_click(focus);
   }
 
   /** The split/move/zoom/close buttons of the approached bar. */
@@ -245,9 +248,20 @@ export default class PanePlus extends View {
     const t = theme();
     const p = this.me();
     if (!p) return div();
-    const mode = this.withChatToggle && hasViewController(layout()) ? paneChatMode(p) : null;
+    const group = props()?.groupView;
+    // Focusing a backing tab directly can also mount a native pane header.
+    // Its tab membership still determines which header controls to show.
+    const rightGroupTab = group || Boolean(shared("tabs.rightGroup")?.[p.tab]);
+    const groupMode = group ? groupView(layout(), group) : null;
+    const mode = group ? groupMode?.mode
+      : this.withChatToggle && hasViewController(layout()) ? paneChatMode(p) : null;
     const chat = mode === "chat";
     const pane = p.pane;
+    const strip = group
+      ? this.headerStrip(group, () => {
+        if (!chat) run("pane.focus", { terminal: p.terminal });
+      })
+      : this.headerStrip(pane);
     const tabPanes = panes().filter((c) => c.tab === p.tab);
     const hasPairedChat = Boolean(mode) && tabPanes.some((c) => c.mod === "agent-chat") && tabPanes.some((c) => c.terminal);
     const canZoom = hasPairedChat
@@ -258,14 +272,14 @@ export default class PanePlus extends View {
     // itself is the approach target, so the content below never moves and
     // its top items stay reachable while the header is away.
     const view = headerView(p, this.hovered);
-    if (view === "blank") return this.headerStrip(pane).bg(t.chrome);
-    if (view === "strip") return this.headerStrip(pane);
+    if (view === "blank") return strip.bg(t.chrome);
+    if (view === "strip") return strip;
 
     // A chooser or placeholder pane has no program: name it like its own screen.
     const isNewPane = p.mod === "new-pane";
     const isNewTab = p.mod === "space-pin";
     const chooser = isNewPane || isNewTab;
-    const displayPane = chat
+    const displayPane = chat && !group
       ? panes().find((candidate) => candidate.tab === p.tab && paneChatMode(candidate) === "original") ?? p
       : p;
     const name = chooser
@@ -277,7 +291,7 @@ export default class PanePlus extends View {
       : icon(displayPane.program, 14, t.dim);
     const st = displayPane.status;
 
-    return this.headerStrip(pane)
+    return strip
       .px(10)
       .gap(8)
       .bg(t.background)
@@ -290,8 +304,11 @@ export default class PanePlus extends View {
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-      .when(Boolean(mode), (el) => el.child(this.viewToggle(t, pane, mode)))
-      .children(this.actionButtons(t, p, displayPane.cwd, canZoom));
+      .when(Boolean(mode), (el) => el.child(this.viewToggle(t, pane, mode,
+        groupMode ? () => {
+          for (const [command, args] of groupMode.commands) run(command, args);
+        } : undefined)))
+      .when(!rightGroupTab, (el) => el.children(this.actionButtons(t, p, displayPane.cwd, canZoom)));
   }
 
   /** Run one actions-menu choice and close the popup. */

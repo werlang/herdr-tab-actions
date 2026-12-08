@@ -1,6 +1,7 @@
 import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { splitDirection, splitRequest, menuRows, actions, isModPane, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "../mods/pane-plus/pane.js";
+import { groupView } from "../mods/pane-plus/group-view.js";
 import { ownPane, openArgs, chooserAgents } from "../mods/new-pane/chooser.js";
 
 describe("pane header chat switch", () => {
@@ -16,6 +17,48 @@ describe("pane header chat switch", () => {
     assert.equal(hasViewController({ children: [{ children: [bar] }] }), true);
     assert.equal(hasViewController({ hidden: true, children: [bar] }), false);
     assert.equal(hasViewController({ content: { mod: "tabs-ref", props: { panelToolbar: true } } }), false);
+  });
+
+  it("switches only the selected right-group tab's view", () => {
+    const view = {
+      id: "right-agent-view", type: "column",
+      children: [
+        { id: "right-terminal", content: { terminal: "t2" } },
+        { id: "right-chat", hidden: true, content: { mod: "agent-chat", props: { terminal: "t2" } } },
+      ],
+    };
+    const group = {
+      type: "stack", active: "file",
+      children: [{ id: "file" }, { id: "right-agent", children: [view] }],
+    };
+
+    assert.equal(groupView(group, view.id), null);
+    group.active = "right-agent";
+    assert.deepEqual(groupView(group, view.id), {
+      mode: "original",
+      commands: [["layout.hide", { id: "right-terminal" }], ["layout.show", { id: "right-chat" }]],
+    });
+    view.children[0].hidden = true;
+    view.children[1].hidden = false;
+    assert.deepEqual(groupView(group, view.id), {
+      mode: "chat",
+      commands: [["layout.hide", { id: "right-chat" }], ["layout.show", { id: "right-terminal" }]],
+    });
+    group.hidden = true;
+    assert.equal(groupView(group, view.id), null);
+  });
+
+  it("can switch a right-group tab that still uses the older view stack", () => {
+    const view = {
+      id: "right-agent-view", type: "stack", active: "right-chat",
+      children: [
+        { id: "right-terminal", content: { terminal: "t2" } },
+        { id: "right-chat", content: { mod: "agent-chat" } },
+      ],
+    };
+    assert.deepEqual(groupView(view, view.id), {
+      mode: "chat", commands: [["layout.select", { stack: "right-agent-view", child: "right-terminal" }]],
+    });
   });
 });
 

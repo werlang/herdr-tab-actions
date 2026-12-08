@@ -50,6 +50,7 @@ chooser's place.
 - While a space has other tabs, `tabs-ref` hides placeholder tabs (such as `space-pin`); it reveals them when selected or when all other tabs close. Closing the last regular tab reuses the placeholder already in the space, so no hidden duplicates pile up.
 - The `+` sits after the last visible tab and opens `new-menu-plus` in one click; without that mod it opens a terminal tab directly.
 - With the right group beside the agent column and current companion mods, **+ → Add Split Group to the Right** splits the top tab area. Either `+` can start a terminal or agent in its group, and the right `+` also offers **Open File…**. Switching tabs in the right strip leaves the main tab selected.
+- Hover at the top of a right-group agent and use **Show Chat** or **Show Original** to switch that tab's view. This requires current versions of `file-editor`, `pane-plus`, and `agent-chat`.
 
 ## Built from
 

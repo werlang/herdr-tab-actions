@@ -1,9 +1,11 @@
 {
   "name": "pane-plus",
-  "version": "0.2.0",
+  "version": "0.2.3",
   "title": "Pane Plus",
   "description": "Pane header with split right/down, move/reorder, zoom, and close; splits open the New pane chooser",
   "place": "none",
+  "groupView": true,
+  "groupViewRows": true,
   "overlay": {
     "width": 210,
     "height": 300

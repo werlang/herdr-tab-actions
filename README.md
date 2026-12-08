@@ -74,7 +74,7 @@ Right-click a tab to pin it:
 
 With split-group support in `new-menu-plus` and `file-editor`, click **+ → Add Split Group to the Right**. Either `+` opens the creation menu. In the right group, **Terminal** and the agent entries start an interactive terminal there, and **Open File…** opens a file picker. Files opened through the explorer also appear in the right strip while the group is visible.
 
-Right-group sessions run in native Herdr tabs and display their terminals through layout blocks. They support terminal input, output, and scrolling. Pane splits and the Original / Chat toggle belong to the main tab view.
+Right-group sessions run in native Herdr tabs and display their terminals through layout blocks. With current versions of `file-editor`, `pane-plus`, and `agent-chat`, move the pointer to the top of a right-group agent to reveal **Show Chat** or **Show Original**. Each right-group tab keeps its own view while you switch tabs. The pane header's split, move, zoom, and close buttons are available on main-group tabs.
 
 In your personal layout, put the existing `tabs` and active-tab blocks into an agent column, then put that column and the file group in the same resizable row. The two tab strips start at the same height, and the column divider controls both the strips and the views below. Keep the explorer as a sibling if the layout has one.
 
