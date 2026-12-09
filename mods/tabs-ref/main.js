@@ -99,6 +99,11 @@ export default class Tabs extends View {
     if (props()?.panelToolbar) return;
     this.tabScroll = ScrollHandle.new();
     this.tabsOverflow = false;
+    // The active tab last revealed in the strip: a new selection (or a moved
+    // one) is scrolled into view, an unchanged one is left alone so manually
+    // scrolling the strip is not fought on every render.
+    this.selectedTab = null;
+    this.selectedIndex = -1;
 
     // Look for the optional mods now and again later (see OPTIONAL_MODS).
     this.probeMods(cx);
@@ -319,6 +324,30 @@ export default class Tabs extends View {
     if (viewOf(tab.id, allPanes) === mode) return;
     if (mode === "chat") this.showChat(tab);
     else this.showOriginal(tab, false);
+  }
+
+  /**
+   * Scroll the strip so the active tab is on screen when the selection, or
+   * the active tab's place in the strip, changes. `scroll_to_item` takes a
+   * direct-child index with the smallest movement needed (an already visible
+   * tab stays put), so it must be the index in `ordered` — the visible tabs
+   * in display order — not the index in the space's full tab list, which
+   * also counts the hidden placeholder and right-group tabs. Panning the
+   * strip by hand does not change the selection, so it is never fought here:
+   * the next selection change (a click is already on screen, a keyboard or
+   * command switch may not be) reveals with the smallest movement needed.
+   * @param {Array<{id: string, active?: boolean}>} ordered visible tabs, in display order
+   * @returns {number} the active tab's index in `ordered`, or -1 when none is shown
+   */
+  revealActiveTab(ordered) {
+    const active = ordered.findIndex((tab) => tab.active);
+    const selected = ordered[active]?.id;
+    if (selected !== this.selectedTab || active !== this.selectedIndex) {
+      this.selectedTab = selected;
+      this.selectedIndex = active;
+      if (active >= 0) this.tabScroll.scroll_to_item(active);
+    }
+    return active;
   }
 
   /**
@@ -769,6 +798,10 @@ export default class Tabs extends View {
     // The model order is kept pinned-first by `reorder`; sorting here too means
     // the very first frame after a switch already reads correctly.
     const ordered = this.visibleTabs(space, allPanes);
+    // Show the active tab when a selection change lands outside the strip
+    // (keyboard/command/new tab); a click is on screen already, and manual
+    // panning of the strip does not change the selection.
+    this.revealActiveTab(ordered);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
