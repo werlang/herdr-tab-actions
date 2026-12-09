@@ -163,3 +163,25 @@ describe("revealActiveTab (via render)", () => {
     assert.equal(root.findById("tab-t2").calls.on_size_change, undefined);
   });
 });
+
+describe("strip scrolling and clicking", () => {
+  it("uses a plain horizontal scroll area (no scrollbar) and no wheel tab-switch handler", () => {
+    setTabs([tab("t1", true), tab("t2")]);
+    const root = makeView().render();
+    const strip = root.findById("tab-scroll");
+    assert.notEqual(strip.calls.overflow_x_scroll, undefined);
+    assert.equal(strip.calls.overflow_x_scrollbar, undefined);
+    // No on_scroll_wheel anywhere on the bar: GPUI's native handling of the
+    // plain overflow_x_scroll area pans the strip (vertical wheel remaps to
+    // horizontal), instead of switching tabs.
+    assert.equal(root.calls.on_scroll_wheel, undefined);
+  });
+
+  it("clicking a tab selects it", () => {
+    setTabs([tab("t1", true), tab("t2"), tab("t3")]);
+    const root = makeView().render();
+    const onMouseUp = root.findById("tab-t2").calls.on_mouse_up[1];
+    onMouseUp({}, { timer: { after() {} }, notify() {} });
+    assert.deepEqual(commands, [["tab.select", { id: "t2" }]]);
+  });
+});

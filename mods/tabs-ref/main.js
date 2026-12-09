@@ -901,9 +901,11 @@ export default class Tabs extends View {
 
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
-      .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
+      // Plain horizontal scroll area, no scrollbar drawn: GPUI's native scroll
+      // handling pans it (a vertical wheel delta remaps onto the x axis), so
+      // scrolling browses the strip and clicking a tab is what switches.
       // Put the plus beside the last tab, and dock it to the scroll edge when tabs overflow.
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar()
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scroll()
         .track_scroll(this.tabScroll)
         .children(ordered.map(item))
         .when(!this.tabsOverflow, (element) => element.child(plus())))
