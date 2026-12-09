@@ -155,7 +155,7 @@ Preview (temporary) tabs come from `file-editor` and are identified by `entry.pr
 
 ## Tests
 
-To run the unit tests for `ref.js`, `preview.js`, `pane.js`, `chooser.js`, `view-mode.js`, and `toast-logic.js` (no `npm test` needed):
+To run the unit tests for `ref.js`, `preview.js`, `pane.js`, `chooser.js`, `view-mode.js`, `toast-logic.js`, and the `tabs-ref` active-tab reveal and strip scrolling/click handling in `main.js` (no `npm test` needed):
 
 ```sh
 node --test test/
