@@ -754,6 +754,7 @@ export default class Tabs extends View {
       ["docker", "Docker", "mods/tabs-ref/docker.svg"],
       ["files", "Files", "mods/files/file.svg"],
       ["changes", "Changes", "mods/changes/changes.svg"],
+      ["databases", "Databases", "mods/tabs-ref/database.svg"],
     ];
     return panels.filter(([id]) => enabled.includes(id)).map(([id, label, icon]) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -782,8 +783,8 @@ export default class Tabs extends View {
     const body = find(panel, "panel-body");
     const toolbar = find(panel, "panel-toolbar");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
-    const panelIds = ["docker", "files", "changes"].filter((id) =>
-      Boolean(find(body, id)) && (id === "docker" || enabled.includes(id)));
+    const panelIds = ["docker", "files", "changes", "databases"].filter((id) =>
+      Boolean(find(body, id)) && (id === "docker" || id === "databases" || enabled.includes(id)));
     if (props()?.panelToolbar) {
       return h_flex().size_full().min_w(0).px(8).gap(3).items_center().bg(t.chrome)
         .border_b(1).border_color(t.border)
