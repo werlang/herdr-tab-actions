@@ -68,7 +68,7 @@ Right-click a tab to pin it:
 - **New tab placeholder:** the hidden placeholder is `space-pin` from [`herdr-space-actions`](https://github.com/werlang/herdr-space-actions). It is optional; without it, the tab bar still works but has no placeholder to hide or restore. Closing the last regular tab reuses the placeholder already in the space (it never stacks hidden duplicates), and `cmd-t` opens or selects it. The icon used for it is bundled here; without `tabs-ref`, use `spaces-plus.newTerminal` or `tab.new`.
 - **Preview tabs:** when [`file-editor`](https://github.com/werlang/herdr-file-editor) is installed, a file opened with a single click is published as a preview in `shared("file-editor.openTabs")`. Its tab name is italic, double-clicking promotes it to permanent instead of renaming, and pinning also promotes it. Opening another preview replaces the previous temporary tab from the editor side.
 - **New tab button at the end of the strip:** the `+` follows the last tab and docks to the edge when tabs overflow. It opens `new-menu-plus` when installed and opens a terminal tab otherwise. The strip draws no scrollbar: wheel/trackpad scrolling pans it horizontally, and clicking a tab switches to it. When the active tab changes by keyboard/command (or a new tab opens) while it sits outside the visible strip, the strip scrolls just enough to show it; panning by hand is left alone until the next selection change.
-- **Docker panel button:** when the layout's `panel-body` stack has a `docker` block (the `docker-manager` mod), **Docker** appears left of **Files** and toggles that panel with the same per-space memory as Files/Changes. Layouts without the block keep the two-button bar.
+- **Docker panel button:** when the layout's `panel-body` stack has a `docker` block (the `docker-manager` mod), **Docker** appears last, after **Files** and **Changes**, and toggles that panel with the same per-space memory as Files/Changes. Layouts without the block keep the two-button bar.
 
 ### File tab group
 
@@ -118,7 +118,7 @@ In your personal layout, put the existing `tabs` and active-tab blocks into an a
 }
 ```
 
-To move the Docker, Files, and Changes controls above the right panels, place this block inside the `panel` column before `panel-body`. The tab bar displays the controls while the sidebar is closed.
+To move the Files, Changes, and Docker controls above the right panels, place this block inside the `panel` column before `panel-body`. The tab bar displays the controls while the sidebar is closed.
 
 ```json
 {
