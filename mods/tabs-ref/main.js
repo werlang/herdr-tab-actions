@@ -766,6 +766,8 @@ export default class Tabs extends View {
     const space = spaces().find(p => p.active);
     const tabs = space?.tabs ?? [];
     const allPanes = panes();
+    const allTerminals = terminals();
+    const activeChats = shared("agent-chat.activeTerminals") ?? {};
     const pinned = this.pinnedSet();
     // The placeholder tab is hidden while the space has other tabs (see visibleTabs).
     const isHolder = (tab) => allPanes.some((pane) => pane.tab === tab.id && pane.mod === "space-pin");
@@ -784,7 +786,12 @@ export default class Tabs extends View {
       else run("tab.new", { space: space?.id });
     }).on_mouse_move(e => { if (e.position) this.plusPos = { x: Math.round(e.position.x - 13), y: 40 }; });
     const item = (c, i) => {
-      const program = allPanes.find(p => p.tab === c.id && p.program?.agent)?.program ?? allPanes.find(p => p.tab === c.id)?.program;
+      const chatPane = allPanes.find((p) => p.tab === c.id && p.mod === "agent-chat");
+      const chatTermAddr = chatPane ? activeChats[chatPane.pane]?.terminal : null;
+      const chatProgram = chatTermAddr ? allTerminals.find((x) => x.address === chatTermAddr)?.program : null;
+      const program = allPanes.find(p => p.tab === c.id && p.program?.agent)?.program
+        ?? chatProgram
+        ?? allPanes.find(p => p.tab === c.id)?.program;
       const name = this.isPlaceholder(c.id, allPanes) ? "New tab" : (/^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name);
       const isChatZoomed = c.zoomed && allPanes.some(p => p.tab === c.id && p.mod === "agent-chat" && p.zoomed);
       const tabTitle = c.zoomed && !isChatZoomed ? `${name} Z` : name;
