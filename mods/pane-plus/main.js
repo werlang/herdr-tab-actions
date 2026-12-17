@@ -119,8 +119,9 @@ export default class PanePlus extends View {
         ["new-pane", "agent-chat", "tabs-ref"].map(installed),
       );
       const chatToggle = chat && tabs;
-      if (chooser !== this.withChooser || chatToggle !== this.withChatToggle) {
+      if (chooser !== this.withChooser || chat !== this.withChat || chatToggle !== this.withChatToggle) {
         this.withChooser = chooser;
+        this.withChat = chat;
         this.withChatToggle = chatToggle;
         cx.notify();
       }
@@ -213,6 +214,15 @@ export default class PanePlus extends View {
       action ?? (() => run(toChat ? "tabs-ref.showChat" : "tabs-ref.showOriginal")));
   }
 
+  /** Icon button that peeks the active harness terminal of an agent-chat pane. */
+  viewHarnessButton(t, pane, info) {
+    const label = info.label || info.harness || "harness";
+    return this.button(t, `pane-view-harness-${pane}`,
+      svg("mods/pane-plus/eye.svg").size(14),
+      `View harness · ${label} (${info.terminal})`,
+      () => run("terminal.peek", { terminal: info.terminal }));
+  }
+
   /**
    * The reserved header row every view starts from: full-width, watching for
    * the pointer to approach the top of the pane. Unapproached it draws
@@ -291,6 +301,11 @@ export default class PanePlus extends View {
       : icon(displayPane.program, 14, t.dim);
     const st = displayPane.status;
 
+    const isChatPane = p.mod === "agent-chat";
+    const activeHarness = this.withChat && isChatPane
+      ? (shared("agent-chat.activeTerminals")?.[pane] ?? null)
+      : null;
+
     return strip
       .px(10)
       .gap(8)
@@ -304,7 +319,8 @@ export default class PanePlus extends View {
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-      .when(Boolean(mode), (el) => el.child(this.viewToggle(t, pane, mode,
+      .when(Boolean(activeHarness?.terminal), (el) => el.child(this.viewHarnessButton(t, pane, activeHarness)))
+      .when(!(this.withChat && isChatPane) && Boolean(mode), (el) => el.child(this.viewToggle(t, pane, mode,
         groupMode ? () => {
           for (const [command, args] of groupMode.commands) run(command, args);
         } : undefined)))
