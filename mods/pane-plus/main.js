@@ -218,7 +218,7 @@ export default class PanePlus extends View {
   viewHarnessButton(t, pane, info) {
     const label = info.label || info.harness || "harness";
     return this.button(t, `pane-view-harness-${pane}`,
-      svg("mods/pane-plus/eye.svg").size(14),
+      svg("mods/pane-plus/terminal.svg").size(14),
       `View harness · ${label} (${info.terminal})`,
       () => run("terminal.peek", { terminal: info.terminal }));
   }
