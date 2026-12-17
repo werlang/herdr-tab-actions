@@ -223,21 +223,14 @@ export default class Tabs extends View {
   }
 
   /**
-   * Applies the remembered mode to `tab` without waiting for it to be shown,
-   * so a tab click lands on the right view instead of flashing the terminal.
-   * @param {{id: string}} tab
-   * @param {Array<object>} [allPanes]
-   * @returns {boolean} whether a view command was issued (and focused its pane)
+   * Harness tabs always open in their native TUI; Chat UI is opened explicitly
+   * via Agent Chat or the pane header toggle.
+   * @param {{id: string}} _tab
+   * @param {Array<object>} [_allPanes]
+   * @returns {boolean}
    */
-  applySavedMode(tab, allPanes = panes()) {
-    if (!this.hasChat) return false;
-    const harness = harnessOf(tab.id, allPanes);
-    if (!harness) return false;
-    const mode = this.agentViewMode(harness);
-    if (!mode || viewOf(tab.id, allPanes) === mode) return false;
-    if (mode === "chat") this.showChat(tab);
-    else this.showOriginal(tab, false);
-    return true;
+  applySavedMode(_tab, _allPanes = panes()) {
+    return false;
   }
 
   /** Shows `tab` in the chat view, creating its pane once. */
@@ -300,30 +293,10 @@ export default class Tabs extends View {
    */
   syncViewMode() {
     if (!this.hasChat) return;
-    const space = spaces().find((s) => s.active);
-    const { tab, harness } = this.activeView();
+    const { tab } = this.activeView();
     const allPanes = panes();
-    // Reconcile the remembered mode from the next snapshot after zooming.
-    if (this.finishChatSplit(tab?.id, allPanes)) return;
-    if (!tab) return;
-    // Coming back to a tab (or space) is a fresh visit: the view may have been
-    // zoomed back to the terminal while it was away, so the remembered mode
-    // must be applied again. Staying on the tab keeps the one-shot guard, so
-    // a manual zoom never fights the timer.
-    const visit = `${space?.id ?? ""}\u0000${tab.id}`;
-    if (this._viewVisit !== visit) {
-      this._viewVisit = visit;
-      this._viewApplied = null;
-    }
-    if (!harness) return;
-    const mode = this.agentViewMode(harness);
-    if (!mode) return;
-    const applied = `${tab.id}\u0000${harness.key}\u0000${mode}`;
-    if (this._viewApplied === applied) return;
-    this._viewApplied = applied;
-    if (viewOf(tab.id, allPanes) === mode) return;
-    if (mode === "chat") this.showChat(tab);
-    else this.showOriginal(tab, false);
+    // Reconcile an explicit chat split from the next snapshot after zooming.
+    this.finishChatSplit(tab?.id, allPanes);
   }
 
   /**
