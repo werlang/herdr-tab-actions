@@ -20,6 +20,7 @@ import { h_flex, v_flex } from "gpui-base";
 import {
   panes,
   spaces,
+  terminals,
   focused,
   layout,
   props,
@@ -305,6 +306,13 @@ export default class PanePlus extends View {
     const activeHarness = this.withChat && isChatPane
       ? (shared("agent-chat.activeTerminals")?.[pane] ?? null)
       : null;
+    const harnessTerm = activeHarness?.terminal
+      ? terminals().find((x) => x.address === activeHarness.terminal) ?? null
+      : null;
+    const headerProgram = displayPane.program ?? harnessTerm?.program ?? null;
+    const headerPic = chooser
+      ? pic
+      : icon(headerProgram, 14, t.dim);
 
     return strip
       .px(10)
@@ -313,7 +321,7 @@ export default class PanePlus extends View {
       .border_b(1)
       .border_color(t.border)
       .text_size(12)
-      .when(Boolean(pic), (el) => el.child(pic))
+      .when(Boolean(headerPic), (el) => el.child(headerPic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(displayPane.cwd)))
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
