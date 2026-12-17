@@ -44,6 +44,24 @@ export function openArgs(direction, folder, choice) {
 }
 
 /**
+ * `pane.split` arguments for the chooser's Agent Chat row. The mod pane takes
+ * the split's direction and starts a fresh harness-agnostic conversation.
+ *
+ * @param {string} direction
+ * @param {string | null} [parent]
+ * @returns {Record<string, unknown>}
+ */
+export function chatSplitArgs(direction, parent = null) {
+  const args = {
+    direction: direction === "down" ? "down" : "right",
+    mod: "agent-chat",
+    props: { agnostic: true },
+  };
+  if (parent) args.pane = parent;
+  return args;
+}
+
+/**
  * Installed agents in the order the chooser lists them: alphabetical, with
  * non-installed agents hidden.
  *

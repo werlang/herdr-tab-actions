@@ -2,7 +2,7 @@ import test, { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { splitDirection, splitRequest, menuRows, actions, isModPane, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "../mods/pane-plus/pane.js";
 import { groupView } from "../mods/pane-plus/group-view.js";
-import { ownPane, openArgs, chooserAgents } from "../mods/new-pane/chooser.js";
+import { ownPane, openArgs, chooserAgents, chatSplitArgs } from "../mods/new-pane/chooser.js";
 
 describe("pane header chat switch", () => {
   it("can switch from both views while leaving shells and file editors alone", () => {
@@ -281,6 +281,26 @@ describe("openArgs", () => {
 
   it("omits empty values", () => {
     assert.deepEqual(openArgs("right", undefined, {}), { place: "right" });
+  });
+});
+
+describe("chatSplitArgs", () => {
+  it("splits in the chooser direction with an agnostic Agent Chat mod pane", () => {
+    assert.deepEqual(chatSplitArgs("right"), {
+      direction: "right",
+      mod: "agent-chat",
+      props: { agnostic: true },
+    });
+    assert.deepEqual(chatSplitArgs("down", "p1"), {
+      direction: "down",
+      pane: "p1",
+      mod: "agent-chat",
+      props: { agnostic: true },
+    });
+  });
+
+  it("normalizes unknown directions to right", () => {
+    assert.equal(chatSplitArgs("left").direction, "right");
   });
 });
 

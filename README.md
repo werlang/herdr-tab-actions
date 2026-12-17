@@ -8,7 +8,7 @@ they cover the same workspace interaction surface:
 - **Close protection** — bind `cmd+w` to `tabs-ref.closeTab`; on a pinned tab it selects the nearest tab instead of closing.
 - **Copy reference** — right-click a tab or terminal pane to copy its `hc` address and context for another agent.
 - **Pane header** — a compact header on each pane with split right/down, move/reorder, zoom and close.
-- **New pane chooser** — a split opens the same Terminal/agent screen as the New tab placeholder; picking an option starts it in the split.
+- **New pane chooser** — a split opens the same Terminal/Agent Chat/agent screen as the New tab placeholder; picking an option starts it in the split.
 - **Toast modal dialogs** — clicking any notification toast expands it into a centered modal dialog with the full message, clipboard copy, and optional action run. `toast-plus` is a clone of the shipped `toast`: point the layout root at it with `"toast": "toast-plus"`. Herdr restores its own `toast` on every start, so overwriting `mods/toast` does not stick.
 - **Original / Chat** — with `agent-chat` installed, the toggle in the `pane-plus` header remembers one view for all agents across restarts.
 
@@ -21,7 +21,7 @@ they cover the same workspace interaction surface:
 | `tabs-ref` | Tab bar: pinned tabs, `cmd+w` protection, preview tabs, the `+` menu | `tabs` block |
 | `ref-menu` | Tab and pane right-click menu: Copy reference, Pin tab, split, zoom, close | root `terminal_menu` |
 | `pane-plus` | Pane header: split right/down, move/reorder, zoom, close | `pane.header` |
-| `new-pane` | Terminal/agent chooser for a new split | created by `pane-plus` or `ref-menu`; no layout slot |
+| `new-pane` | Terminal / Agent Chat / agent chooser for a new split | created by `pane-plus` or `ref-menu`; no layout slot |
 | `toast-plus` | Toast notification: click expands into full-message modal dialog with copy | root `"toast": "toast-plus"` |
 
 Each mod works alone. The repo is only the shipping unit: install all five for
@@ -41,8 +41,9 @@ approach the top and use:
 - **Zoom / close** — the same actions as Herdr's shipped pane header.
 
 When `new-pane` is installed, a split opens that chooser first. It lists
-**Terminal** (`T` or Enter) and the installed agents (`1`–`9`). Choosing one
-starts it in the split and closes the chooser, so the terminal or agent takes
+**Terminal** (`T` or Enter), **Agent Chat** (`C`, when `agent-chat` is
+installed) and the installed agents (`1`–`9`). Choosing one
+starts it in the split and closes the chooser, so the selection takes
 the split's place. Without `new-pane`, splits start a terminal directly.
 
 You can also reorder panes without the menu: drag a pane by the app's top-center
@@ -141,6 +142,7 @@ designed together, but every mod is installable on its own:
 | `pane-plus` only | Pane header with split (terminal), move/reorder, zoom and close. |
 | `new-pane` only | No visible UI until something opens it with `pane.split {mod: "new-pane"}`. It is the chooser body. |
 | `new-pane` missing | Splits from `pane-plus` and `ref-menu` start terminals directly. |
+| `new-pane` / `agent-chat` missing | The split chooser keeps **Terminal** and the agent rows; the **Agent Chat** row is hidden. |
 | `space-pin` missing | `cmd+t` opens a terminal tab; closing the last tab closes the space, as in Herdr. |
 | `new-menu-plus` / `agent-chat` missing | `+` opens a terminal tab; the Original / Chat toggle is hidden. |
 

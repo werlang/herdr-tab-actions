@@ -19,8 +19,19 @@ import {
   setShared,
   knownAgents,
   nextCommand,
+  appHome,
+  readTextFile,
 } from "herdr";
-import { ownPane, openArgs, chooserAgents } from "./chooser.js";
+import { ownPane, openArgs, chooserAgents, chatSplitArgs } from "./chooser.js";
+
+/**
+ * Whether the optional `agent-chat` mod is installed. Its pane opens a fresh
+ * harness-agnostic conversation (`props.agnostic`) with no terminal attached.
+ * @returns {Promise<boolean>}
+ */
+const chatInstalled = () => readTextFile(`${appHome()}/mods/agent-chat/mod.json`)
+  .then((text) => typeof text === "string")
+  .catch(() => false);
 
 // Shared with space-pin / new-menu-plus, so the chooser paints installed
 // agents before knownAgents() answers again.
@@ -60,6 +71,7 @@ export default class NewPane extends View {
     const space = spaces().find((s) => s.id === props()?.space) ?? spaces().find((s) => s.active);
     const where = space?.machine ?? "";
     this.agents = shared(KNOWN)?.[where] ?? [];
+    this.chat = false;
     cx.spawn(async (cx) => {
       try {
         this.agents = await knownAgents({ on: space?.machine });
@@ -67,6 +79,10 @@ export default class NewPane extends View {
       } catch {
         this.failed = true;
       }
+      cx.notify();
+    });
+    cx.spawn(async (cx) => {
+      this.chat = await chatInstalled();
       cx.notify();
     });
 
@@ -121,22 +137,44 @@ export default class NewPane extends View {
     return ownPane(panes().filter((p) => p.tab === tab.id), focused()?.pane);
   }
 
+  /** The split's parent pane when it is still alive in the active tab. */
+  parentPane() {
+    const parent = props()?.parent;
+    const { tab } = activeTab();
+    return parent && tab && panes().some((p) => p.tab === tab.id && p.pane === parent) ? parent : null;
+  }
+
   /** Open a terminal (or agent) in this split and give it the chooser's slot. */
   launch(choice) {
     const pane = this.own();
     if (!pane) return;
     const space = spaces().find((s) => s.id === props()?.space) ?? spaces().find((s) => s.active) ?? null;
     const direction = props()?.direction === "down" ? "down" : "right";
-    const parent = props()?.parent;
-    const { tab } = activeTab();
-    const hasParent = Boolean(parent && tab && panes().some((p) => p.tab === tab.id && p.pane === parent));
-    if (hasParent) {
+    const parent = this.parentPane();
+    if (parent) {
       run("pane.close", { pane });
       run("pane.focus", { pane: parent });
       run("terminal.open", openArgs(direction, folderOf(props(), space), choice));
     } else {
       run("pane.focus", { pane });
       run("terminal.open", openArgs(direction, folderOf(props(), space), choice));
+      run("pane.close", { pane });
+    }
+  }
+
+  /** Open a fresh Agent Chat pane in this split and give it the chooser's slot. */
+  launchChat() {
+    const pane = this.own();
+    if (!pane) return;
+    const direction = props()?.direction === "down" ? "down" : "right";
+    const parent = this.parentPane();
+    if (parent) {
+      run("pane.close", { pane });
+      run("pane.focus", { pane: parent });
+      run("pane.split", chatSplitArgs(direction, parent));
+    } else {
+      run("pane.focus", { pane });
+      run("pane.split", chatSplitArgs(direction));
       run("pane.close", { pane });
     }
   }
@@ -170,7 +208,7 @@ export default class NewPane extends View {
     const agents = (this.agents && this.agents.length) ? this.agents : (shared(KNOWN)?.[where] ?? []);
     const installed = chooserAgents(agents);
     const failed = Boolean(this.failed && installed.length === 0);
-    const count = 1 + installed.length + (failed ? 1 : 0);
+    const count = 1 + Number(this.chat) + installed.length + (failed ? 1 : 0);
     const menuHeight = Math.min(280, 10 + count * 31);
 
     return v_flex()
@@ -192,6 +230,10 @@ export default class NewPane extends View {
           this.launch();
           return;
         }
+        if (this.chat && (e.key === "c" || e.key === "C")) {
+          this.launchChat();
+          return;
+        }
         const agent = /^[1-9]$/.test(e.key) ? installed[Number(e.key) - 1] : null;
         if (agent) this.launch(agent);
       })
@@ -204,6 +246,7 @@ export default class NewPane extends View {
         .rounded(8).bg(t.popover).border_1().border_color(t.border).p(5).text_size(12.8)
         .when(count * 31 > 270, (el) => el.overflow_y_scrollbar())
         .child(this.row("new-pane-terminal", svg("icons/shell.svg").size(14), "Terminal", "T", () => this.launch()))
+        .when(this.chat, (el) => el.child(this.row("new-pane-chat", svg("mods/new-pane/chat.svg").size(14), "Agent Chat", "C", () => this.launchChat())))
         .children(installed.map((a, i) => this.row(`new-pane-${a.key ?? i}`, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name, i < 9 ? String(i + 1) : "", () => this.launch(a))))
         .when(failed, (el) => el.child(div().px(9).py(6).text_color(t.dim).child("Could not load agents"))));
   }
