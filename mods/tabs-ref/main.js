@@ -292,7 +292,9 @@ export default class Tabs extends View {
    * tab/harness/mode keeps the timer from fighting a manual zoom.
    */
   syncViewMode() {
-    if (!this.hasChat) return;
+    // Runs every 100ms, and each spaces() or panes() call copies Herdr's whole
+    // state into JavaScript: read it only when there is a split to reconcile.
+    if (!this.pendingZoomChat || !this.hasChat) return;
     const { tab } = this.activeView();
     const allPanes = panes();
     // Reconcile an explicit chat split from the next snapshot after zooming.
