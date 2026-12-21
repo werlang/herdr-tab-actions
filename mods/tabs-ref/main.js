@@ -871,7 +871,10 @@ export default class Tabs extends View {
           )
         )
         .when(pinned.has(c.id) && !isHolder(c), el => el.child(svg("mods/tabs-ref/pin.svg").size(11).flex_none().text_color(t.accent)))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(c.status === "working", el => el.child(
+          div().size(10).flex_none().rounded(5).bg(t.working + "33").flex().items_center().justify_center()
+            .child(div().size(6).rounded(3).bg(t.working))
+        ))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active && (!isHolder(c) || tabs.some((t) => !isHolder(t))), el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.closeTab(c.id, space, allPanes); }).child(svg("mods/pane/close.svg").size(12))));
     };

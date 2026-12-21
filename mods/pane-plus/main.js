@@ -325,7 +325,10 @@ export default class PanePlus extends View {
       .when(Boolean(headerPic), (el) => el.child(headerPic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(displayPane.cwd)))
-      .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+      .when(st === "working", (el) => el.child(
+        div().size(10).flex_none().rounded(5).bg(t.working + "33").flex().items_center().justify_center()
+          .child(div().size(6).rounded(3).bg(t.working))
+      ))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(Boolean(activeHarness?.terminal), (el) => el.child(this.viewHarnessButton(t, pane, activeHarness)))
