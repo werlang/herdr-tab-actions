@@ -102,17 +102,27 @@ export default class NewPane extends View {
     // short window so T / 1-9 work without a click. Hidden copies fail the
     // active-tab check, and two choosers in one tab are left alone because
     // they cannot be told apart (see ownPane).
-    cx.timer.every(60, () => {
-      if (!window()?.visible) return;
+    const step = (stepCx) => {
+      if (!window()?.visible) {
+        if (!this._metaPane || Date.now() <= this.focusUntil) stepCx.timer.after(250, step);
+        return;
+      }
       if (!this._metaPane) this.recordMeta();
-      if (Date.now() > this.focusUntil) return;
-      const { tab } = activeTab();
-      if (!tab) return;
-      const mine = panes().filter((p) => p.tab === tab.id && p.mod === "new-pane");
-      if (mine.length !== 1 || focused()?.pane !== mine[0].pane) return;
-      if (this.handle?.is_focused()) { this.focusUntil = 0; return; }
-      this.handle?.focus();
-    });
+      const needFocus = Date.now() <= this.focusUntil && !this.handle?.is_focused();
+      if (needFocus) {
+        const { tab } = activeTab();
+        if (tab) {
+          const mine = panes().filter((p) => p.tab === tab.id && p.mod === "new-pane");
+          if (mine.length === 1 && focused()?.pane === mine[0].pane) {
+            this.handle?.focus();
+          }
+        }
+      }
+      if (!this._metaPane || (Date.now() <= this.focusUntil && !this.handle?.is_focused())) {
+        stepCx.timer.after(60, step);
+      }
+    };
+    cx.timer.after(60, step);
   }
 
   /** Publish this chooser's parent pane and split direction for sibling mods. */

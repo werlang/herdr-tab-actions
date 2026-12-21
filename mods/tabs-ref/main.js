@@ -97,6 +97,7 @@ export default class Tabs extends View {
 
     // The panel toolbar only draws controls; the tab strip owns sync and commands.
     if (props()?.panelToolbar) return;
+    this._cx = cx;
     this.tabScroll = ScrollHandle.new();
     this.tabsOverflow = false;
     // The active tab last revealed in the strip: a new selection (or a moved
@@ -128,26 +129,13 @@ export default class Tabs extends View {
     // Tabs are created, closed and dragged outside this mod's own clicks;
     // enforce "pinned first" cheaply (a no-op when the order is already right).
     // Treat pressed state as stale if a drag ended outside the window (> 5 s).
-    cx.timer.every(2000, (cx) => {
+    cx.timer.every(10000, (cx) => {
       if (!window()?.visible) return;
       if (this.pressed === null || Date.now() - this.pressedAt > 5000) {
         this.pressed = null;
         this.reorder();
       }
       if (this.flushPendingCloses()) cx.notify();
-    });
-    // A tab shown later (a click, a key command, an agent selection) still
-    // follows the remembered Original / Chat choice. A short beat keeps the
-    // terminal from lingering on screen when the chat is the remembered view.
-    cx.timer.every(300, (cx) => {
-      if (!window()?.visible) return;
-      this.syncViewMode();
-      const width = this.tabScroll.viewport_size().width;
-      const overflow = width > 0 && this.tabScroll.content_size().width - width > 1;
-      if (overflow !== this.tabsOverflow) {
-        this.tabsOverflow = overflow;
-        cx.notify();
-      }
     });
     cx.timer.after(100, () => this.reorder());
   }
@@ -246,6 +234,7 @@ export default class Tabs extends View {
       // again here would leave two chat panes in the tab.
       if (this.pendingZoomChat?.tab === tab.id && Date.now() < this.pendingZoomChat.until) return;
       this.pendingZoomChat = { tab: tab.id, until: Date.now() + 3000 };
+      this.scheduleChatSplitSync();
       const activeTerminal = terminalPane?.terminal || focused()?.terminal || null;
       const args = { direction: "right", mod: "agent-chat" };
       if (terminalPane) args.pane = terminalPane.pane;
@@ -287,6 +276,21 @@ export default class Tabs extends View {
     if (create) {
       run("terminal.open", { place: "right" });
     }
+  }
+
+  /** Finite retry loop that reconciles a newly requested chat split and then stops. */
+  scheduleChatSplitSync() {
+    if (this._chatSyncActive || !this._cx) return;
+    this._chatSyncActive = true;
+    const step = (cx) => {
+      this.syncViewMode();
+      if (!this.pendingZoomChat) {
+        this._chatSyncActive = false;
+        return;
+      }
+      cx.timer.after(100, step);
+    };
+    this._cx.timer.after(100, step);
   }
 
   /**
@@ -887,6 +891,8 @@ export default class Tabs extends View {
     const compact = Boolean(fileGroup && !fileGroup.hidden && props()?.splitGroupColumn);
     this.syncPanel(space, panel, body, panelIds);
 
+    const scrollWidth = this.tabScroll.viewport_size().width;
+    this.tabsOverflow = scrollWidth > 0 && this.tabScroll.content_size().width - scrollWidth > 1;
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       // Plain horizontal scroll area, no scrollbar drawn: GPUI's native scroll
