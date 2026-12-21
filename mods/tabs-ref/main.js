@@ -46,7 +46,7 @@ function refCount(tabId) {
  */
 const OPTIONAL_MODS = ["space-pin", "ref-menu", "new-menu-plus", "agent-chat"];
 /** How often optional mods are looked for again, so installing or turning one off applies live. */
-const PROBE_MS = 5000;
+const PROBE_MS = 60000;
 
 /**
  * Whether a mod is installed in the live mods folder. Herdr has no API for
@@ -107,7 +107,7 @@ export default class Tabs extends View {
 
     // Look for the optional mods now and again later (see OPTIONAL_MODS).
     this.probeMods(cx);
-    cx.timer.every(PROBE_MS, (cx) => this.probeMods(cx));
+    cx.timer.every(PROBE_MS, (cx) => { if (window()?.visible) this.probeMods(cx); });
 
     // cmd-w is bound to tabs-ref.closeTab: a pinned tab is not closed, the
     // closest other tab is shown instead. `reorder` comes from the tab menu
@@ -128,7 +128,8 @@ export default class Tabs extends View {
     // Tabs are created, closed and dragged outside this mod's own clicks;
     // enforce "pinned first" cheaply (a no-op when the order is already right).
     // Treat pressed state as stale if a drag ended outside the window (> 5 s).
-    cx.timer.every(1000, (cx) => {
+    cx.timer.every(2000, (cx) => {
+      if (!window()?.visible) return;
       if (this.pressed === null || Date.now() - this.pressedAt > 5000) {
         this.pressed = null;
         this.reorder();
@@ -138,7 +139,8 @@ export default class Tabs extends View {
     // A tab shown later (a click, a key command, an agent selection) still
     // follows the remembered Original / Chat choice. A short beat keeps the
     // terminal from lingering on screen when the chat is the remembered view.
-    cx.timer.every(100, (cx) => {
+    cx.timer.every(300, (cx) => {
+      if (!window()?.visible) return;
       this.syncViewMode();
       const width = this.tabScroll.viewport_size().width;
       const overflow = width > 0 && this.tabScroll.content_size().width - width > 1;

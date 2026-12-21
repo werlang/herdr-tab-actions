@@ -34,12 +34,13 @@ import {
   openOverlay,
   closeOverlay,
   nextCommand,
+  window,
 } from "herdr";
 import { splitRequest, menuRows, actions, headerView, resolveHeaderPane, paneChatMode, hasViewController } from "./pane.js";
 import { groupView } from "./group-view.js";
 
 /** How often an installed `new-pane` is looked for again. */
-const PROBE_MS = 15000;
+const PROBE_MS = 60000;
 
 /**
  * A program icon: tinted SVG or a full-colour image, like Herdr's own header.
@@ -96,7 +97,7 @@ export default class PanePlus extends View {
     this.withChooser = false;
     this.withChatToggle = false;
     this.probe(cx);
-    cx.timer.every(PROBE_MS, (cx) => this.probe(cx));
+    cx.timer.every(PROBE_MS, (cx) => { if (window()?.visible) this.probe(cx); });
 
     // Optional key commands. A header copy exists per pane, so only the copy
     // whose pane is focused acts; bind e.g. "cmd-d": "pane-plus.splitRight".

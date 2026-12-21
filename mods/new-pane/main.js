@@ -21,6 +21,7 @@ import {
   nextCommand,
   appHome,
   readTextFile,
+  window,
 } from "herdr";
 import { ownPane, openArgs, chooserAgents, chatSplitArgs } from "./chooser.js";
 
@@ -102,7 +103,8 @@ export default class NewPane extends View {
     // active-tab check, and two choosers in one tab are left alone because
     // they cannot be told apart (see ownPane).
     cx.timer.every(60, () => {
-      this.recordMeta();
+      if (!window()?.visible) return;
+      if (!this._metaPane) this.recordMeta();
       if (Date.now() > this.focusUntil) return;
       const { tab } = activeTab();
       if (!tab) return;
